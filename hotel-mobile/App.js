@@ -1,6 +1,15 @@
 
-import React, { useState } from 'react';
+import React, {
+    useCallback,
+    useEffect,
+    useMemo,
+    useState
+} from 'react';
 import TasksScreen from './TasksScreen';
+import NotificationsScreen from './NotificationsScreen';
+import useNotificationStream, {
+    RealtimeIndicator
+} from './useNotificationStream';
 import {
   View,
   Text,
@@ -13,7 +22,7 @@ import {
   StatusBar,
 } from 'react-native';
 
-const API_URL = 'http://192.168.1.106:8083/api/v1';
+const API_URL = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.1.106:8083/api/v1';
 
 export default function App() {
   const [username, setUsername] = useState('');
@@ -22,6 +31,15 @@ export default function App() {
   const [error, setError] = useState('');
   const [user, setUser] = useState(null);
   const [screen, setScreen] = useState('dashboard');
+  const [unreadCount, setUnreadCount] = useState(null);
+  const [unreadCountStale, setUnreadCountStale] = useState(false);
+  const [notificationTaskId, setNotificationTaskId] = useState(null);
+
+  // Cache temporar, separat pentru fiecare sesiune.
+  const taskListCache = useMemo(
+      () => ({ current: null }),
+      [user]
+  );
 
   async function getCsrfToken() {
     const response = await fetch(`${API_URL}/auth/csrf`, {
@@ -34,6 +52,190 @@ export default function App() {
     }
 
     return await response.json();
+  }
+
+  const handleSessionExpired = useCallback(() => {
+    setUser(null);
+    setPassword('');
+    setScreen('dashboard');
+    setError('Sesiunea a expirat. Autentifica-te din nou.');
+  }, []);
+
+  const notificationCache = React.useMemo(
+      () => ({ current: null }),
+      [user]
+  );
+
+  useEffect(() => {
+    if (!user || screen !== 'dashboard' ||
+        notificationCache.current) return;
+
+    let active = true;
+
+    async function preloadNotifications() {
+      try {
+        const response = await fetch(
+          API_URL + '/notifications?unread=false&page=0&size=20',
+          { credentials: 'include' }
+        );
+
+        if (!active) return;
+
+        if (response.status === 401) {
+          handleSessionExpired();
+          return;
+        }
+
+        if (!response.ok) return;
+
+        const data = await response.json();
+
+        if (active && !notificationCache.current &&
+            Array.isArray(data.items) &&
+            Number.isSafeInteger(data.total) &&
+            data.total >= 0) {
+
+          notificationCache.current = {
+            items: data.items,
+            total: data.total,
+            page: 0,
+            unread: false,
+            key: JSON.stringify([0, false])
+          };
+
+          console.log(
+            '[NOTIFICATIONS] CACHE READY:',
+            data.items.length
+          );
+        }
+      } catch (err) {
+        console.log('[NOTIFICATIONS] CACHE ERROR:', err.message);
+      }
+    }
+
+    preloadNotifications();
+
+    return () => { active = false; };
+  }, [user, screen, notificationCache, handleSessionExpired]);
+
+  const realtime = useNotificationStream(
+      API_URL,
+      user,
+      handleSessionExpired
+  );
+
+  useEffect(() => {
+    if (!user) {
+      setUnreadCount(null);
+      setUnreadCountStale(false);
+      return;
+    }
+
+    if (screen !== 'dashboard') return;
+
+    let active = true;
+
+    const controller = new AbortController();
+
+    async function loadUnreadCount() {
+      setUnreadCountStale(true);
+
+      try {
+        const response = await fetch(
+          `${API_URL}/notifications?unread=true&page=0&size=1`,
+          {
+            method: 'GET',
+            credentials: 'include',
+            headers: {
+              Accept: 'application/json',
+            },
+            signal: controller.signal,
+          }
+        );
+
+        if (!active) {
+          return;
+        }
+
+        if (response.status === 401) {
+          handleSessionExpired();
+          return;
+        }
+
+        if (!response.ok) {
+          throw new Error(
+            `HTTP ${response.status}`
+          );
+        }
+
+        const data = await response.json();
+
+        if (!active) {
+          return;
+        }
+
+        const total = data.total;
+
+        if (
+          !Number.isSafeInteger(total) ||
+          total < 0
+        ) {
+          throw new Error(
+            'Contor notificari invalid.'
+          );
+        }
+
+        setUnreadCount(total);
+        setUnreadCountStale(false);
+
+        console.log(
+          '[NOTIFICATIONS] UNREAD COUNT:',
+          total
+        );
+
+      } catch (err) {
+        if (active) {
+          setUnreadCountStale(true);
+          if (!/fetch failed|network|offline|connection|timeout|timed out|failed to fetch/i.test(String(err?.message || ''))) {
+            setUnreadCount(null);
+          }
+
+          console.log(
+            '[NOTIFICATIONS] COUNT ERROR:',
+            err.message
+          );
+        }
+      }
+    }
+
+    loadUnreadCount();
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+
+  }, [
+    user,
+    screen,
+    realtime.revision,
+    handleSessionExpired
+  ]);
+
+  async function logoutSession() {
+    const csrf = await getCsrfToken();
+
+    const response = await fetch(`${API_URL}/auth/logout`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        [csrf.headerName]: csrf.token,
+      },
+    });
+
+    if (!response.ok && response.status !== 401) {
+      throw new Error(`Deconectare esuata: HTTP ${response.status}`);
+    }
   }
 
   async function handleLogin() {
@@ -82,8 +284,27 @@ export default function App() {
 
       const authenticatedUser = await meResponse.json();
 
-      setUser(authenticatedUser);
       setPassword('');
+
+      if (
+        authenticatedUser.role !== 'STAFF' ||
+        authenticatedUser.employeeId == null
+      ) {
+        try {
+          await logoutSession();
+        } catch {
+          throw new Error(
+            'Acces permis doar personalului STAFF. Sesiunea serverului nu a putut fi inchisa.'
+          );
+        }
+
+        throw new Error(
+          'Aceasta aplicatie este destinata exclusiv personalului STAFF.'
+        );
+      }
+
+      setScreen('dashboard');
+      setUser(authenticatedUser);
     } catch (err) {
       setError(err.message || 'Conexiunea cu serverul a esuat.');
     } finally {
@@ -96,19 +317,8 @@ export default function App() {
     setError('');
 
     try {
-      const csrf = await getCsrfToken();
-
-      const response = await fetch(`${API_URL}/auth/logout`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          [csrf.headerName]: csrf.token,
-        },
-      });
-
-      if (!response.ok) {
-        throw new Error(`Deconectare esuata: HTTP ${response.status}`);
-      }
+      await logoutSession();
+      setScreen('dashboard');
 
       setUser(null);
       setUsername('');
@@ -120,12 +330,61 @@ export default function App() {
     }
   }
 
+  if (user && screen === 'notifications') {
+    return (
+        <NotificationsScreen
+            apiUrl={API_URL}
+            user={user}
+            listCache={notificationCache}
+            onOpenTask={(taskId) => {
+                if (
+                    Number.isSafeInteger(taskId) &&
+                    taskId > 0
+                ) {
+                    setNotificationTaskId(taskId);
+                    setScreen('notification-task');
+                }
+            }}
+            onBack={() => setScreen('dashboard')}
+            onSessionExpired={handleSessionExpired}
+            realtimeRevision={realtime.revision}
+            realtimeState={realtime.state}
+        />
+    );
+  }
+
+  if (
+      user &&
+      screen === 'notification-task' &&
+      notificationTaskId !== null
+  ) {
+    return (
+        <TasksScreen
+            key={`notification-task-${notificationTaskId}`}
+            apiUrl={API_URL}
+            user={user}
+            initialDetailId={notificationTaskId}
+            onBack={() => {
+                setScreen('notifications');
+                setNotificationTaskId(null);
+            }}
+            onSessionExpired={handleSessionExpired}
+            realtimeRevision={realtime.revision}
+            realtimeState={realtime.state}
+        />
+    );
+  }
+
   if (user && screen === 'tasks') {
     return (
         <TasksScreen
             apiUrl={API_URL}
             user={user}
+            listCache={taskListCache}
             onBack={() => setScreen('dashboard')}
+            onSessionExpired={handleSessionExpired}
+            realtimeRevision={realtime.revision}
+            realtimeState={realtime.state}
         />
     );
   }
@@ -136,6 +395,8 @@ export default function App() {
           <StatusBar barStyle="dark-content" />
 
           <Text style={styles.dashboardTitle}>Dashboard</Text>
+
+          <RealtimeIndicator state={realtime.state} />
           <Text style={styles.subtitle}>Hotel Staff & Guests</Text>
 
           <View style={styles.card}>
@@ -164,6 +425,26 @@ export default function App() {
                 Vezi sarcinile
               </Text>
             </TouchableOpacity>
+
+            <TouchableOpacity
+                accessibilityRole="button"
+                style={[
+                    styles.button,
+                    loading && styles.disabled
+                ]}
+                onPress={() => setScreen('notifications')}
+                disabled={loading}
+            >
+              <Text style={styles.buttonText}>
+                Vezi notificarile{unreadCount === null ? '' : ` (${unreadCount})`}
+              </Text>
+            </TouchableOpacity>
+
+            {unreadCount !== null && (unreadCountStale || realtime.state !== 'connected') ? (
+                <Text style={{color:'#b45309', fontSize:12, marginTop:8}}>
+                    Ultimul numar de notificari disponibil
+                </Text>
+            ) : null}
 
             {error ? (
                 <Text style={styles.error}>{error}</Text>

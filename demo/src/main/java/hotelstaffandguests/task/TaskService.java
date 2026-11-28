@@ -66,6 +66,13 @@ public class TaskService {
 
     // Returneaza lista paginata a sarcinilor.
     public Page<Task> findAll(Pageable pageable) {
+        return findAll(pageable, null, null);
+    }
+
+    public Page<Task> findAll(
+            Pageable pageable,
+            Task.Status status,
+            Task.Priority priority) {
 
         // Identificam utilizatorul autentificat.
         Authentication authentication =
@@ -109,7 +116,15 @@ public class TaskService {
         if (account.getRole() == UserAccount.Role.ADMIN
                 || account.getRole() == UserAccount.Role.RECEPTIONIST) {
 
-            return taskRepository.findAll(pageable);
+            if (status == null && priority == null) {
+                return taskRepository.findAll(pageable);
+            }
+
+            return taskRepository.findAllFiltered(
+                    status,
+                    priority,
+                    pageable
+            );
         }
 
         // STAFF vede doar sarcinile proprii.
@@ -117,8 +132,17 @@ public class TaskService {
 
             Long employeeId = account.getEmployee().getId();
 
-            return taskRepository.findByAssignedTo_Id(
+            if (status == null && priority == null) {
+                return taskRepository.findByAssignedTo_Id(
+                        employeeId,
+                        pageable
+                );
+            }
+
+            return taskRepository.findAssignedFiltered(
                     employeeId,
+                    status,
+                    priority,
                     pageable
             );
         }

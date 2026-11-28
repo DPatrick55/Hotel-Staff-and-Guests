@@ -29,6 +29,28 @@ public interface TaskRepository
             Pageable pageable
     );
 
+    // Filtrare pentru ADMIN si RECEPTIONIST.
+    @Query("SELECT t FROM Task t " +
+            "WHERE (:status IS NULL OR t.status = :status) " +
+            "AND (:priority IS NULL OR t.priority = :priority)")
+    Page<Task> findAllFiltered(
+            @Param("status") Task.Status status,
+            @Param("priority") Task.Priority priority,
+            Pageable pageable
+    );
+
+    // Filtrare exclusiva pentru sarcinile angajatului.
+    @Query("SELECT t FROM Task t " +
+            "WHERE t.assignedTo.id = :employeeId " +
+            "AND (:status IS NULL OR t.status = :status) " +
+            "AND (:priority IS NULL OR t.priority = :priority)")
+    Page<Task> findAssignedFiltered(
+            @Param("employeeId") Long employeeId,
+            @Param("status") Task.Status status,
+            @Param("priority") Task.Priority priority,
+            Pageable pageable
+    );
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT t FROM Task t WHERE t.id = :id")
     Optional<Task> findByIdForUpdate(

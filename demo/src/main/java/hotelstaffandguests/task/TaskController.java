@@ -41,10 +41,18 @@ public class TaskController {
 
     // GET /api/v1/tasks
     // Returneaza lista paginata a sarcinilor.
+    public Map<String, Object> findAll(int page, int size) {
+        return findAll(page, size, null, null);
+    }
+
     @GetMapping
     public Map<String, Object> findAll(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(name = "status", required = false)
+            Task.Status status,
+            @RequestParam(name = "priority", required = false)
+            Task.Priority priority
     ) {
 
         // Verificam valorile pentru paginare.
@@ -62,7 +70,11 @@ public class TaskController {
                 Sort.by("id")
         );
 
-        Page<Task> result = taskService.findAll(pageRequest);
+        Page<Task> result = taskService.findAll(
+                pageRequest,
+                status,
+                priority
+        );
 
         // Transformam fiecare sarcina intr-un DTO.
         List<TaskResponse> items = new ArrayList<TaskResponse>();
