@@ -1,0 +1,1083 @@
+<!DOCTYPE html>
+<html lang="ro">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1">
+
+    <title>Portal clienți | Hotel Demo</title>
+
+    <link rel="stylesheet" href="/hotel-ui.css">
+
+    <style>
+
+        [v-cloak] {
+            display: none;
+        }
+
+        .guest-page {
+            margin: 0;
+            background: #f4f6fa;
+            color: #172c48;
+            font-family: Arial, sans-serif;
+        }
+
+        .guest-header {
+            background: #172c48;
+            color: white;
+            padding: 20px 5%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 20px;
+            flex-wrap: wrap;
+        }
+
+        .guest-header h1 {
+            margin: 0 0 6px;
+            font-size: 25px;
+            color: white;
+        }
+
+        .guest-header p {
+            margin: 0;
+            color: #d3deed;
+        }
+
+        .guest-stars {
+            color: #d4a638;
+            font-size: 27px;
+            letter-spacing: 3px;
+        }
+
+        .guest-user {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+
+        .guest-container {
+            max-width: 1440px;
+            margin: auto;
+            padding: 28px 5%;
+        }
+
+        .guest-welcome {
+            background: linear-gradient(
+                    120deg,
+                    #172c48,
+                    #304f73
+            );
+
+            color: white;
+            border-radius: 18px;
+            padding: 32px;
+            margin-bottom: 24px;
+        }
+
+        .guest-welcome h2 {
+            color: white;
+            margin: 10px 0;
+        }
+
+        .guest-welcome p {
+            color: #e0e7f0;
+            line-height: 1.6;
+        }
+
+        .guest-navigation {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 24px;
+        }
+
+        .guest-navigation button {
+            padding: 12px 18px;
+            border: 1px solid #dce2e9;
+            border-radius: 9px;
+            background: white;
+            color: #172c48;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        .guest-navigation button.selected {
+            background: #172c48;
+            color: white;
+            border-color: #172c48;
+        }
+
+        .guest-section {
+            background: white;
+            padding: 24px;
+            border: 1px solid #e1e6ed;
+            border-radius: 14px;
+            margin-bottom: 24px;
+        }
+
+        .guest-section h2 {
+            margin-top: 0;
+        }
+
+        .guest-gallery {
+            display: grid;
+            grid-template-columns: repeat(
+                    auto-fit,
+                    minmax(min(100%, 260px), 1fr)
+            );
+
+            gap: 18px;
+        }
+
+        .guest-photo {
+            border: 1px solid #e1e6ed;
+            border-radius: 12px;
+            overflow: hidden;
+        }
+
+        .guest-photo img {
+            display: block;
+            width: 100%;
+            height: 230px;
+            object-fit: cover;
+        }
+
+        .guest-photo-placeholder {
+            height: 230px;
+            background: #e9eef5;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 20px;
+            color: #64748b;
+        }
+
+        .guest-photo-info {
+            padding: 15px;
+        }
+
+        .guest-photo-info h3 {
+            margin: 0 0 8px;
+        }
+
+        .guest-photo-info small {
+            display: block;
+            color: #64748b;
+            line-height: 1.5;
+        }
+
+        .guest-photo-info a {
+            color: #355a83;
+        }
+
+        .guest-services {
+            display: grid;
+            grid-template-columns: repeat(
+                    auto-fit,
+                    minmax(min(100%, 220px), 1fr)
+            );
+
+            gap: 16px;
+        }
+
+        .guest-service {
+            padding: 20px;
+            background: #f8fafc;
+            border: 1px solid #e1e6ed;
+            border-radius: 12px;
+        }
+
+        .guest-service h3 {
+            margin: 0 0 10px;
+        }
+
+        .guest-service p {
+            color: #64748b;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+
+        .guest-profile {
+            display: grid;
+            grid-template-columns: repeat(
+                    auto-fit,
+                    minmax(min(100%, 240px), 1fr)
+            );
+
+            gap: 16px;
+        }
+
+        .guest-profile-field {
+            padding: 18px;
+            background: #f8fafc;
+            border: 1px solid #e1e6ed;
+            border-radius: 10px;
+            overflow-wrap: anywhere;
+        }
+
+        .guest-profile-field span {
+            display: block;
+            color: #64748b;
+            font-size: 13px;
+            margin-bottom: 8px;
+        }
+
+        .guest-profile-field strong {
+            font-size: 17px;
+        }
+
+        .guest-button {
+            padding: 11px 20px;
+            border: 0;
+            border-radius: 9px;
+            background: #172c48;
+            color: white;
+            cursor: pointer;
+            font-weight: 600;
+        }
+
+        .guest-button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .guest-logout {
+            background: #ffffff;
+            color: #172c48;
+        }
+
+        .guest-message {
+            padding: 16px;
+            border-radius: 9px;
+            background: #fff1f2;
+            color: #991b1b;
+            margin-bottom: 20px;
+        }
+
+        .guest-loading {
+            text-align: center;
+            padding: 60px 20px;
+        }
+
+        .guest-footer {
+            padding: 25px;
+            text-align: center;
+            color: #64748b;
+            font-size: 13px;
+        }
+
+        @media (max-width: 600px) {
+
+            .guest-header {
+                padding: 18px;
+            }
+
+            .guest-container {
+                padding: 18px;
+            }
+
+            .guest-welcome {
+                padding: 24px;
+            }
+
+            .guest-section {
+                padding: 18px;
+            }
+
+            .guest-navigation button {
+                flex: 1 1 140px;
+            }
+        }
+
+    </style>
+
+</head>
+
+<body class="guest-page">
+
+<noscript>
+    Pentru utilizarea portalului trebuie activat JavaScript.
+</noscript>
+
+<div id="guestApp" v-cloak>
+
+    <!-- INCARCARE PROFIL -->
+
+    <div v-if="loading" class="guest-loading">
+
+        <h2>Se încarcă portalul clienților...</h2>
+
+        <p>Se verifică sesiunea de autentificare.</p>
+
+    </div>
+
+    <!-- EROARE INITIALIZARE -->
+
+    <div v-else-if="!me" class="guest-container">
+
+        <section class="guest-section">
+
+            <h2>Portalul nu a putut fi încărcat</h2>
+
+            <div class="guest-message" role="alert">
+                {{ error }}
+            </div>
+
+            <button class="guest-button"
+                    @click="loadProfile">
+                Încearcă din nou
+            </button>
+
+            <p>
+                <a href="/login.html">
+                    Înapoi la autentificare
+                </a>
+            </p>
+
+        </section>
+
+    </div>
+
+    <!-- PORTAL CLIENT AUTENTIFICAT -->
+
+    <template v-else>
+
+        <header class="guest-header">
+
+            <div>
+
+                <h1>Hotel Demo</h1>
+
+                <div class="guest-stars"
+                     aria-label="4 stele din 5">
+                    ★★★★☆
+                </div>
+
+                <p>Portalul clienților</p>
+
+            </div>
+
+            <div class="guest-user">
+
+                <div>
+
+                    <strong>
+                        {{ me.firstName }} {{ me.lastName }}
+                    </strong>
+
+                    <p>Cont de client</p>
+
+                </div>
+
+                <button
+                        class="guest-button guest-logout"
+                        :disabled="busy"
+                        @click="logout">
+
+                    {{ busy ? 'Se deconectează...' : 'Deconectare' }}
+
+                </button>
+
+            </div>
+
+        </header>
+
+        <main class="guest-container">
+
+            <div v-if="error"
+                 class="guest-message"
+                 role="alert">
+
+                {{ error }}
+
+            </div>
+
+            <!-- MESAJ DE BUN VENIT -->
+
+            <section class="guest-welcome">
+
+                <div class="guest-stars"
+                     aria-label="4 stele din 5">
+                    ★★★★☆
+                </div>
+
+                <h2>
+                    Bine ai venit, {{ me.firstName }}!
+                </h2>
+
+                <p>
+                    Descoperă hotelul și serviciile sale.
+                    Organizează-ți sejurul din propriul cont.
+                </p>
+
+            </section>
+
+            <!-- MENIU NAVIGARE -->
+
+            <nav class="guest-navigation"
+                 aria-label="Navigare portal clienți">
+
+                <button
+                        v-for="tab in tabs"
+                        :key="tab.id"
+                        :class="{selected: view === tab.id}"
+                        :aria-pressed="view === tab.id"
+                        @click="navigate(tab.id)">
+
+                    {{ tab.title }}
+
+                </button>
+
+            </nav>
+
+            <!-- PREZENTAREA HOTELULUI -->
+
+            <template v-if="view === 'hotel'">
+
+                <section class="guest-section">
+
+                    <h2>Descoperă Hotel Demo</h2>
+
+                    <p>
+                        Hotel demonstrativ de 4 stele,
+                        dedicat confortului și ospitalității.
+                    </p>
+
+                    <div class="guest-gallery">
+
+                        <article class="guest-photo"
+                                 v-for="photo in photos"
+                                 :key="photo.id">
+
+                            <img
+                                    v-if="!photoErrors[photo.id]"
+                                    :src="photo.url"
+                                    :alt="photo.name"
+                                    referrerpolicy="no-referrer"
+                                    @error="photoErrors[photo.id] = true">
+
+                            <div
+                                    v-else
+                                    class="guest-photo-placeholder">
+
+                                Fotografia nu este disponibilă momentan.
+
+                            </div>
+
+                            <div class="guest-photo-info">
+
+                                <h3>{{ photo.name }}</h3>
+
+                                <small>
+                                    Fotografie de referință
+                                </small>
+
+                                <small>
+                                    {{ photo.author }}
+                                </small>
+
+                                <small>
+
+                                    <a
+                                            :href="photo.source"
+                                            target="_blank"
+                                            rel="noopener noreferrer">
+
+                                        Wikimedia Commons
+
+                                    </a>
+
+                                    ·
+
+                                    <a
+                                            :href="photo.licenseUrl"
+                                            target="_blank"
+                                            rel="noopener noreferrer">
+
+                                        {{ photo.license }}
+
+                                    </a>
+
+                                </small>
+
+                            </div>
+
+                        </article>
+
+                    </div>
+
+                    <p>
+                        Fotografiile sunt ilustrative și nu
+                        reprezintă un hotel real asociat proiectului.
+                    </p>
+
+                </section>
+
+                <section class="guest-section">
+
+                    <h2>Servicii hoteliere</h2>
+
+                    <p>
+                        Funcționalități planificate pentru
+                        portalul clienților.
+                    </p>
+
+                    <div class="guest-services">
+
+                        <article class="guest-service"
+                                 v-for="service in services"
+                                 :key="service.name">
+
+                            <h3>{{ service.name }}</h3>
+
+                            <p>{{ service.description }}</p>
+
+                        </article>
+
+                    </div>
+
+                </section>
+
+            </template>
+
+            <!-- PROFIL CLIENT -->
+
+            <section v-else-if="view === 'profile'"
+                     class="guest-section">
+
+                <h2>Profilul meu</h2>
+
+                <p>
+                    Datele sunt preluate din contul tău
+                    autentificat în sistem.
+                </p>
+
+                <div class="guest-profile">
+
+                    <div class="guest-profile-field">
+
+                        <span>Prenume</span>
+
+                        <strong>{{ me.firstName }}</strong>
+
+                    </div>
+
+                    <div class="guest-profile-field">
+
+                        <span>Nume</span>
+
+                        <strong>{{ me.lastName }}</strong>
+
+                    </div>
+
+                    <div class="guest-profile-field">
+
+                        <span>Utilizator</span>
+
+                        <strong>{{ me.username }}</strong>
+
+                    </div>
+
+                    <div class="guest-profile-field">
+
+                        <span>Identificator client</span>
+
+                        <strong>#{{ me.guestId }}</strong>
+
+                    </div>
+
+                    <div class="guest-profile-field">
+
+                        <span>Tip cont</span>
+
+                        <strong>Client hotel</strong>
+
+                    </div>
+
+                    <div class="guest-profile-field">
+
+                        <span>Rol în sistem</span>
+
+                        <strong>{{ me.role }}</strong>
+
+                    </div>
+
+                </div>
+
+            </section>
+
+            <!-- MODULE CARE URMEAZA SA FIE IMPLEMENTATE -->
+
+            <section v-else class="guest-section">
+
+                <h2>{{ currentTitle }}</h2>
+
+                <p>{{ currentDescription }}</p>
+
+                <p>
+                    Acest modul este în curs de implementare.
+                </p>
+
+                <button
+                        class="guest-button"
+                        @click="navigate('hotel')">
+
+                    Înapoi la prezentarea hotelului
+
+                </button>
+
+            </section>
+
+        </main>
+
+        <footer class="guest-footer">
+
+            Hotel Staff &amp; Guests © {{ year }}
+
+            · Hotel Demo · Proiect SCD
+
+        </footer>
+
+    </template>
+
+</div>
+
+<!-- BIBLIOTECA VUE LOCALA -->
+
+<script src="/vue.global.prod.js"></script>
+
+<script>
+
+    'use strict';
+
+    const { createApp } = Vue;
+
+    createApp({
+
+        data() {
+
+            return {
+
+                me: null,
+
+                loading: true,
+
+                busy: false,
+
+                error: '',
+
+                view: 'hotel',
+
+                year: new Date().getFullYear(),
+
+                photoErrors: {},
+
+                tabs: [
+
+                    {
+                        id: 'hotel',
+                        title: 'Hotel'
+                    },
+
+                    {
+                        id: 'reservations',
+                        title: 'Rezervările mele',
+                        description:
+                            'Consultarea rezervărilor personale și a istoricului sejururilor.'
+                    },
+
+                    {
+                        id: 'booking',
+                        title: 'Rezervă o cameră',
+                        description:
+                            'Verificarea disponibilității, tarifelor și reducerilor.'
+                    },
+
+                    {
+                        id: 'parking',
+                        title: 'Parcare',
+                        description:
+                            'Consultarea și rezervarea locurilor de parcare.'
+                    },
+
+                    {
+                        id: 'restaurant',
+                        title: 'Restaurant',
+                        description:
+                            'Consultarea meniului și plasarea comenzilor.'
+                    },
+
+                    {
+                        id: 'services',
+                        title: 'Servicii',
+                        description:
+                            'Solicitarea serviciilor hoteliere.'
+                    },
+
+                    {
+                        id: 'reviews',
+                        title: 'Recenzii',
+                        description:
+                            'Consultarea și adăugarea recenziilor.'
+                    },
+
+                    {
+                        id: 'concierge',
+                        title: 'Asistent AI',
+                        description:
+                            'Asistent virtual Gemini pentru informații și recomandări personalizate.'
+                    },
+
+                    {
+                        id: 'profile',
+                        title: 'Profilul meu'
+                    }
+
+                ],
+
+                services: [
+
+                    {
+                        name: 'Cazare',
+                        description:
+                            'Camere și opțiuni pentru organizarea sejurului.'
+                    },
+
+                    {
+                        name: 'Parcare',
+                        description:
+                            'Locuri de parcare numerotate.'
+                    },
+
+                    {
+                        name: 'Restaurant',
+                        description:
+                            'Meniu, preparate și băuturi.'
+                    },
+
+                    {
+                        name: 'Room service',
+                        description:
+                            'Solicitarea serviciilor la cameră.'
+                    },
+
+                    {
+                        name: 'SPA și wellness',
+                        description:
+                            'Opțiuni de relaxare și confort.'
+                    },
+
+                    {
+                        name: 'Concierge AI',
+                        description:
+                            'Asistență virtuală bazată pe Google Gemini.'
+                    }
+
+                ],
+
+                photos: [
+
+                    {
+                        id: 1,
+
+                        name: 'Cameră dublă',
+
+                        author: 'Shixart1985',
+
+                        license: 'CC BY 2.0',
+
+                        licenseUrl:
+                            'https://creativecommons.org/licenses/by/2.0/',
+
+                        source:
+                            'https://commons.wikimedia.org/wiki/File:Modern_double_bed_in_a_decorated_hotel_room.jpg',
+
+                        url:
+                            'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/65/Modern_double_bed_in_a_decorated_hotel_room.jpg/960px-Modern_double_bed_in_a_decorated_hotel_room.jpg'
+                    },
+
+                    {
+                        id: 2,
+
+                        name: 'Cameră cu vedere',
+
+                        author: 'JesusisGreat7',
+
+                        license: 'CC0',
+
+                        licenseUrl:
+                            'https://creativecommons.org/publicdomain/zero/1.0/',
+
+                        source:
+                            'https://commons.wikimedia.org/wiki/File:Hotel_room_with_traditional_wooden_decor_and_city_view.jpg',
+
+                        url:
+                            'https://upload.wikimedia.org/wikipedia/commons/c/c4/Hotel_room_with_traditional_wooden_decor_and_city_view.jpg'
+                    },
+
+                    {
+                        id: 3,
+
+                        name: 'Restaurant',
+
+                        author: 'Shiftchange',
+
+                        license: 'CC0',
+
+                        licenseUrl:
+                            'https://creativecommons.org/publicdomain/zero/1.0/',
+
+                        source:
+                            'https://commons.wikimedia.org/wiki/File:Front_dining_room_Rosevale_Retreat_Hotel.jpg',
+
+                        url:
+                            'https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4f/Front_dining_room_Rosevale_Retreat_Hotel.jpg/960px-Front_dining_room_Rosevale_Retreat_Hotel.jpg'
+                    }
+
+                ]
+
+            };
+        },
+
+        computed: {
+
+            currentTitle() {
+
+                const tab = this.tabs.find(
+                    item => item.id === this.view
+                );
+
+                return tab ? tab.title : 'Portal clienți';
+            },
+
+            currentDescription() {
+
+                const tab = this.tabs.find(
+                    item => item.id === this.view
+                );
+
+                return tab ? tab.description || '' : '';
+            }
+
+        },
+
+        methods: {
+
+            // Navigare intre module.
+            navigate(view) {
+
+                if (this.tabs.some(tab => tab.id === view)) {
+
+                    this.view = view;
+
+                    window.scrollTo({
+                        top: 0,
+                        behavior: 'smooth'
+                    });
+                }
+            },
+
+            // Incarcam profilul real din Spring Boot.
+            async loadProfile() {
+
+                this.loading = true;
+
+                this.error = '';
+
+                this.me = null;
+
+                try {
+
+                    const response = await fetch(
+
+                        '/api/v1/auth/me',
+
+                        {
+                            method: 'GET',
+                            credentials: 'same-origin',
+                            cache: 'no-store'
+                        }
+
+                    );
+
+                    if (response.status === 401) {
+
+                        window.location.replace('/login.html');
+
+                        return;
+                    }
+
+                    if (!response.ok) {
+
+                        throw new Error(
+                            'Profilul nu a putut fi încărcat.'
+                        );
+                    }
+
+                    const user = await response.json();
+
+                    // Portalul este rezervat clientilor GUEST.
+                    if (user.role !== 'GUEST') {
+
+                        if (
+                            [
+                                'ADMIN',
+                                'RECEPTIONIST',
+                                'STAFF'
+                            ].includes(user.role)
+                        ) {
+
+                            window.location.replace(
+                                '/dashboard.html'
+                            );
+
+                            return;
+                        }
+
+                        throw new Error(
+                            'Rolul utilizatorului este invalid.'
+                        );
+                    }
+
+                    if (
+                        !Number.isInteger(user.guestId) ||
+                        user.guestId <= 0
+                    ) {
+
+                        throw new Error(
+                            'Contul nu are un profil de client valid.'
+                        );
+                    }
+
+                    this.me = user;
+
+                } catch (error) {
+
+                    this.error =
+                        error.message ||
+                        'Eroare de conexiune cu serverul.';
+
+                } finally {
+
+                    this.loading = false;
+                }
+            },
+
+            // Obtinem tokenul CSRF.
+            async getCsrfToken() {
+
+                const response = await fetch(
+
+                    '/api/v1/auth/csrf',
+
+                    {
+                        credentials: 'same-origin',
+                        cache: 'no-store'
+                    }
+
+                );
+
+                if (!response.ok) {
+
+                    throw new Error(
+                        'Tokenul CSRF nu a putut fi obținut.'
+                    );
+                }
+
+                const csrf = await response.json();
+
+                if (!csrf.token) {
+
+                    throw new Error(
+                        'Tokenul CSRF este invalid.'
+                    );
+                }
+
+                return csrf;
+            },
+
+            // Deconectare securizata.
+            async logout() {
+
+                if (this.busy) {
+
+                    return;
+                }
+
+                this.busy = true;
+
+                this.error = '';
+
+                try {
+
+                    const csrf = await this.getCsrfToken();
+
+                    const response = await fetch(
+
+                        '/api/v1/auth/logout',
+
+                        {
+                            method: 'POST',
+
+                            credentials: 'same-origin',
+
+                            headers: {
+
+                                [csrf.headerName || 'X-CSRF-TOKEN']:
+                                csrf.token
+
+                            }
+                        }
+
+                    );
+
+                    if (
+                        response.status === 204 ||
+                        response.status === 401
+                    ) {
+
+                        this.me = null;
+
+                        window.location.replace('/login.html');
+
+                        return;
+                    }
+
+                    throw new Error(
+                        'Deconectarea nu a putut fi efectuată.'
+                    );
+
+                } catch (error) {
+
+                    this.error =
+                        error.message ||
+                        'Eroare de conexiune.';
+
+                } finally {
+
+                    this.busy = false;
+                }
+            }
+
+        },
+
+        mounted() {
+
+            this.loadProfile();
+
+        }
+
+    }).mount('#guestApp');
+
+</script>
+
+</body>
+
+</html>

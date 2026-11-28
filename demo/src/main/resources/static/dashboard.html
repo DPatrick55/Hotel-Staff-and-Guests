@@ -1,0 +1,1035 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard | Hotel Staff and Guests</title>
+  <link rel="stylesheet" href="/hotel-ui.css">
+</head>
+<body>
+<div id="app">
+  <div v-if="!ready" class="waiting">Se încarcă aplicația hotelieră...</div>
+  <div v-else class="shell">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark">H</span><span>Hotel Staff<br>&amp; Guests</span></div>
+      <nav aria-label="Navigare principală">
+        <template v-for="(link,index) in visibleMenu" :key="link.id">
+          <span v-if="link.group && (index===0 || visibleMenu[index-1].group!==link.group)" class="nav-group">{{link.group}}</span>
+          <button class="nav-link" :class="{active:view===link.id}" @click="navigate(link.id)"><span class="sym">{{link.icon}}</span>{{link.title}}<span v-if="link.id==='notifications' && unreadCount" class="badge-count">{{unreadCount}}</span></button>
+        </template>
+      </nav>
+      <div class="sidebar-foot"><strong>{{me.username}}</strong><small>{{roleLabel(me.role)}} · ID angajat {{me.employeeId}}</small><div class="divider"></div><button class="btn light small" @click="logout" :disabled="busy">Ieșire din cont</button></div>
+    </aside>
+    <div class="content">
+      <header class="topbar"><div><h1>{{viewTitle}}</h1><p>Hotel Management · Interfață conectată la Spring Boot</p></div><div class="top-actions"><span class="pill"><i class="dot" :class="{live:sseConnected}"></i>{{sseConnected?'Notificări active':'Conexiune SSE în așteptare'}}</span><span class="pill">{{me.username}} · {{roleLabel(me.role)}}</span></div></header>
+      <main class="main">
+        <div v-if="error" class="notice error" role="alert">{{error}} <button class="btn ghost small" @click="error=''">Închide</button></div>
+        <div v-if="message" class="notice" role="status">{{message}} <button class="btn ghost small" @click="message=''">Închide</button></div>
+
+        <!-- DASHBOARD -->
+        <template v-if="view==='dashboard'">
+          <div class="page-head"><div><h2>Bine ai revenit, {{me.username}}!</h2><p>{{roleLabel(me.role)}} · vedere de ansamblu a activității hotelului</p></div><button class="btn secondary" @click="loadDashboard">Actualizează</button></div>
+          <section class="stats">
+            <article class="stat"><div class="stat-label">Camere active</div><strong>{{dashboardStats.rooms}}</strong><div class="stat-detail">Din prima pagină (max. 100)</div></article>
+            <article class="stat"><div class="stat-label">Rezervări confirmate</div><strong>{{dashboardStats.reservations}}</strong><div class="stat-detail">Conform datelor disponibile</div></article>
+            <article class="stat"><div class="stat-label">Sarcini deschise</div><strong>{{dashboardStats.tasks}}</strong><div class="stat-detail">Din prima pagină (max. 100)</div></article>
+            <article class="stat"><div class="stat-label">Notificări necitite</div><strong>{{unreadCount}}</strong><div class="stat-detail">Pentru contul autentificat</div></article>
+          </section>
+          <div class="page-head"><h2 style="font-size:20px">Acces rapid</h2></div>
+          <section class="card-grid">
+            <button v-for="item in visibleMenu.filter(x=>x.id!=='dashboard')" :key="item.id" class="shortcut" @click="navigate(item.id)"><i>{{item.icon}}</i><strong>{{item.title}}</strong><span>{{item.description}}</span></button>
+          </section>
+        </template>
+
+        <!-- LISTE CRUD -->
+        <template v-if="['roomTypes','rooms','guests','employees','reservations','tasks'].includes(view)">
+          <div class="page-head"><div><h2>{{viewTitle}}</h2><p>{{viewDescription}}</p></div><div class="action-row"><button class="btn secondary" @click="loadList">Reîncarcă</button><button v-if="canCreate" class="btn" @click="view==='reservations'?openWizard():openCreate()">+ {{view==='reservations'?'Rezervare nouă':'Adaugă'}}</button></div></div>
+          <section class="panel">
+            <div class="toolbar">
+              <input v-if="view!=='employees'&&view!=='tasks'" v-model.trim="filterText" :placeholder="view==='guests'?'Filtru nume de familie':view==='rooms'?'Număr cameră':view==='reservations'?'ID cameră':'Căutare'" @keyup.enter="loadList" aria-label="Filtru">
+              <select v-if="view==='reservations'" v-model="filterStatus" aria-label="Status rezervare"><option value="">Toate statusurile</option><option v-for="s in ['CONFIRMED','CHECKED_IN','CHECKED_OUT','CANCELLED']" :value="s">{{labelValue(s)}}</option></select>
+              <select v-if="view==='rooms'" v-model="filterStatus" aria-label="Stare cameră"><option value="">Toate stările</option><option v-for="s in ['ACTIVE','MAINTENANCE','RETIRED']" :value="s">{{labelValue(s)}}</option></select>
+              <select v-if="view==='guests'" v-model="filterStatus" aria-label="Activ"><option value="">Toți</option><option value="true">Activi</option><option value="false">Inactivi</option></select>
+              <select v-if="view==='roomTypes'" v-model="filterStatus" aria-label="Capacitate"><option value="">Orice capacitate</option><option v-for="c in [1,2,3,4,5,6]" :value="String(c)">{{c}} persoane</option></select>
+              <input v-if="view==='reservations'" type="number" min="1" v-model="filterGuestId" placeholder="ID oaspete" aria-label="ID oaspete">
+              <input v-if="view==='reservations'" type="date" v-model="filterFrom" aria-label="Interval de la">
+              <input v-if="view==='reservations'" type="date" v-model="filterTo" aria-label="Interval până la">
+              <button class="btn secondary small" @click="loadList">Filtrează</button><button class="btn light small" @click="clearFilters">Resetează</button>
+              <span class="muted" style="margin-left:auto;font-size:12px">{{total}} înregistrări</span>
+            </div>
+            <div class="table-wrap"><table><thead><tr><th v-for="col in columns" :key="col.key">{{col.title}}</th><th>Acțiuni</th></tr></thead>
+              <tbody><tr v-for="item in items" :key="item.id"><td v-for="col in columns" :key="col.key" :class="{'wrap': ['title','description'].includes(col.key)}"><span v-if="['status','priority','operationalStatus','cleaningStatus'].includes(col.key)" class="tag" :class="String(item[col.key])">{{labelValue(item[col.key])}}</span><span v-else>{{formatValue(item,col.key)}}</span></td><td><div class="action-row"><button class="btn light small" @click="openDetails(item)">Detalii</button><button v-if="canEditItem(item)" class="btn secondary small" @click="openEdit(item)">Editează</button><button v-if="view==='tasks'&&canAssign(item)" class="btn secondary small" @click="openAssign(item)">Repartizează</button><button v-if="view==='tasks'&&canStatus(item)" class="btn secondary small" @click="openStatus(item)">Stare</button><button v-if="view==='reservations' && item.status==='CONFIRMED' && item.checkIn===today" class="btn secondary small" @click="reservationAction(item,'check-in')">Check-in</button><button v-if="view==='reservations' && item.status==='CHECKED_IN'" class="btn secondary small" @click="reservationAction(item,'check-out')">Check-out</button><button v-if="view==='reservations' && item.status==='CONFIRMED'" class="btn danger small" @click="reservationAction(item,'cancel')">Anulează</button><button v-if="canDeleteItem(item)" class="btn danger small" @click="removeItem(item)">Șterge</button></div></td></tr></tbody>
+            </table><div v-if="!items.length&&!busy" class="empty">Nu există înregistrări pentru filtrele selectate.</div><div v-if="busy" class="waiting">Se încarcă datele...</div></div>
+            <div class="pager"><span>Pagina {{page+1}} · {{pageSize}} pe pagină · Total {{total}}</span><div class="action-row"><button class="btn light small" :disabled="page===0||busy" @click="page--;loadList()">← Anterior</button><button class="btn light small" :disabled="(page+1)*pageSize>=total||busy" @click="page++;loadList()">Următor →</button></div></div>
+          </section>
+        </template>
+
+        <!-- NOTIFICĂRI -->
+        <template v-if="view==='notifications'">
+          <div class="page-head"><div><h2>Notificările mele</h2><p>Notificări persistente și evenimente SSE în timp real</p></div><div class="action-row"><label class="check-row"><input type="checkbox" v-model="onlyUnread" @change="loadNotifications">Doar necitite</label><button class="btn secondary" @click="loadNotifications">Actualizează</button></div></div>
+          <div class="panel"><div v-if="notifications.length===0" class="empty">Nu există notificări.</div><div v-for="n in notifications" :key="n.id" class="notification" :class="{unread:!n.readAt}"><div><h4>{{labelValue(n.type)}}</h4><p>Resursă: {{n.entityType||'—'}} #{{n.entityId||'—'}} · {{notificationInfo(n)}}</p><time>{{formatDateTime(n.createdAt)}}</time></div><div class="action-row"><button v-if="['TASK','RESERVATION','ROOM'].includes(n.entityType) && visibleMenu.some(x=>x.id===({TASK:'tasks',RESERVATION:'reservations',ROOM:'rooms'}[n.entityType]))" class="btn light small" @click="openNotificationResource(n)">Deschide</button><button v-if="!n.readAt" class="btn secondary small" :disabled="busy" @click="markRead(n)">Marchează citită</button></div><span v-if="n.readAt" class="tag">Citită</span></div><div class="pager"><span>{{notificationTotal}} notificări</span><div class="action-row"><button class="btn light small" :disabled="notificationPage===0" @click="notificationPage--;loadNotifications()">Anterior</button><button class="btn light small" :disabled="(notificationPage+1)*20>=notificationTotal" @click="notificationPage++;loadNotifications()">Următor</button></div></div></div>
+        </template>
+
+        <!-- RAPORT -->
+        <template v-if="view==='reports'">
+          <div class="page-head"><div><h2>Raport de ocupare</h2><p>Camere active, rezervate și disponibile pentru o zi</p></div></div>
+          <div class="panel panel-pad" style="margin-bottom:18px"><form class="action-row" @submit.prevent="loadReport"><div class="field"><label for="reportDate">Data raportului</label><input id="reportDate" type="date" v-model="reportDate" :min="today" required></div><button class="btn" style="align-self:flex-end" :disabled="busy">Generează raport</button></form></div>
+          <div v-if="report" class="split"><div class="panel panel-pad"><p class="muted">Grad ocupare · {{report.date}}</p><div class="report-figure">{{Number(report.occupancyPercent).toFixed(2)}}%</div><div class="report-bar"><span :style="{width:Math.min(100,Number(report.occupancyPercent))+'%'}"></span></div><p class="muted">{{report.noActiveRooms?'Hotelul nu are camere active.':'Calculat din rezervările existente.'}}</p></div><div class="panel panel-pad"><h3>Detaliile raportului</h3><dl class="details"><div><dt>Camere active</dt><dd>{{report.activeRooms}}</dd></div><div><dt>Camere rezervate</dt><dd>{{report.bookedRooms}}</dd></div><div><dt>Camere disponibile</dt><dd>{{report.availableRooms}}</dd></div><div><dt>Hotel ID</dt><dd>{{report.hotelId}}</dd></div></dl></div></div>
+        </template>
+
+        <!-- HOTEL -->
+        <template v-if="view==='settings'">
+          <div class="page-head"><div><h2>Configurare hotel</h2><p>Hotelul unic al instalării și datele de contact</p></div><button class="btn secondary" @click="loadHotel">Reîncarcă</button></div>
+          <div v-if="hotel" class="panel panel-pad" style="max-width:900px"><form class="form-grid" @submit.prevent="saveHotel"><div class="field"><label>Nume</label><input v-model="hotelForm.name" :disabled="!isAdmin" required maxlength="150"></div><div class="field"><label>Telefon</label><input v-model="hotelForm.phone" :disabled="!isAdmin" required maxlength="30"></div><div class="field wide"><label>Adresă</label><input v-model="hotelForm.address" :disabled="!isAdmin" required maxlength="255"></div><div class="field"><label>Fus orar</label><input v-model="hotelForm.timezone" :disabled="!isAdmin" placeholder="Europe/Bucharest"></div><div class="field"><label>ID</label><input :value="hotel.id" disabled></div><div v-if="isAdmin" class="wide"><button class="btn" :disabled="busy">Salvează modificările</button></div></form></div>
+        </template>
+
+        <!-- CONTURI -->
+        <template v-if="view==='accounts'">
+          <div class="page-head"><div><h2>Conturi pentru personal</h2><p>Administrarea accesului și a rolurilor</p></div><button class="btn secondary" :disabled="busy" @click="loadAccounts">Reîncarcă</button></div>
+          <div class="panel" style="margin-bottom:18px"><div class="table-wrap"><table><thead><tr><th>ID cont</th><th>ID angajat</th><th>Utilizator</th><th>Rol</th><th>Activ</th><th>Acțiuni</th></tr></thead><tbody><tr v-for="a in accounts" :key="a.id"><td>{{a.id}}</td><td>{{a.employeeId}}</td><td>{{a.username}}</td><td>{{roleLabel(a.role)}}</td><td>{{a.active?'Da':'Nu'}}</td><td><button class="btn secondary small" :disabled="busy" @click="selectAccount(a)">Editează</button></td></tr><tr v-if="!accounts.length"><td colspan="6">{{accountsLoaded?'Nu există conturi.':'Lista conturilor nu este disponibilă încă.'}}</td></tr></tbody></table></div></div>
+          <div class="split"><div class="panel panel-pad"><h3>Cont nou</h3><form class="workspace" style="margin-top:20px" @submit.prevent="saveAccountCreate"><div class="field"><label for="account-employee">Angajat activ fără cont</label><select id="account-employee" v-model.number="accountCreate.employeeId" required><option disabled value="">Alege angajatul</option><option v-for="e in eligibleAccountEmployees" :key="e.id" :value="e.id">#{{e.id}} {{e.firstName}} {{e.lastName}}</option></select><p v-if="accountsLoaded&&!eligibleAccountEmployees.length" class="helper">Nu există angajați activi fără cont în lista încărcată.</p></div><div class="field"><label>Utilizator</label><input v-model.trim="accountCreate.username" required minlength="3"></div><div class="field"><label>Parolă inițială</label><input type="password" v-model="accountCreate.password" required minlength="8" autocomplete="new-password"></div><div class="field"><label>Rol</label><select v-model="accountCreate.role"><option v-for="role in ['ADMIN','RECEPTIONIST','STAFF']" :value="role">{{roleLabel(role)}}</option></select></div><button class="btn" :disabled="busy||!accountsLoaded||!eligibleAccountEmployees.length">Creează cont</button></form></div>
+          <div class="panel panel-pad"><h3>Modifică un cont existent</h3><form class="workspace" style="margin-top:20px" @submit.prevent="saveAccountUpdate"><div class="field"><label for="account-selection">Cont selectat</label><select id="account-selection" :value="accountUpdate.id" @change="selectAccount(accounts.find(a=>String(a.id)===$event.target.value))" required><option disabled value="">Alege un cont</option><option v-for="a in accounts" :key="a.id" :value="a.id">#{{a.id}} · {{a.username}}</option></select></div><div class="field"><label>Rol nou</label><select v-model="accountUpdate.role" :disabled="!accountUpdate.id"><option v-for="role in ['ADMIN','RECEPTIONIST','STAFF']" :value="role">{{roleLabel(role)}}</option></select></div><label class="check-row"><input type="checkbox" v-model="accountUpdate.active" :disabled="!accountUpdate.id">Cont activ</label><button class="btn" :disabled="busy||!accountsLoaded||!accountUpdate.id">Actualizează cont</button></form><p class="helper">Selectează contul din tabel sau din listă. Backend-ul verifică permisiunile și protejează ultimul administrator activ.</p></div></div>
+        </template>
+
+        <!-- v8: PORTAL CLIENTI - previzualizare autentificata, fara operatii de scriere -->
+        <section v-if="view==='guestPreview' && canWrite" class="gp" aria-label="Previzualizare portal clienți">
+          <div class="gp-banner"><div><span class="gp-kicker">EXPERIENȚA OASPEȚILOR · V8</span><h2>Portal clienți</h2><p>Explorează viitoarea interfață a clientului.</p></div><span class="gp-badge">PREVIZUALIZARE INTERNĂ</span></div>
+          <div class="gp-note" role="note"><strong>Mod demonstrativ.</strong> Contul GUEST nu este implementat încă. Datele hotelului, tipurile de camere și disponibilitatea sunt conectate la API-ul existent. Tarifele propuse, stelele, parcarea, meniul, recenziile și facilitățile sunt exemple. Nicio rezervare, plată sau comandă nu este trimisă.</div>
+          <nav class="gp-tabs" aria-label="Secțiuni portal clienți"><button v-for="t in gpTabs" :key="t[0]" type="button" class="gp-tab" :class="{selected:gpTab===t[0]}" :aria-pressed="gpTab===t[0]" @click="gpTab=t[0]">{{t[1]}}</button></nav>
+          <template v-if="gpTab==='overview'">
+            <div class="gp-hero"><div><span class="gp-kicker">BINE AI VENIT</span><h3>{{gpHotel?.name||'Hotel Staff & Guests'}}</h3><div class="gp-stars" aria-label="4 stele din 5">&#9733;&#9733;&#9733;&#9733;&#9734; <small>Hotel de 4 stele</small></div><p>{{gpHotel?.address||'Adresă indisponibilă'}}</p><p v-if="gpHotel?.phone">Telefon: {{gpHotel.phone}}</p><div class="gp-actions"><button class="btn" @click="gpTab='stay'">Explorează cazarea</button><button class="btn light" :disabled="gpCatalogBusy" @click="gpLoadCatalog">Actualizează catalogul</button></div></div><div class="gp-hero-art"><svg viewBox="0 0 360 220" role="img" aria-label="Ilustrație hotel"><rect x="26" y="58" width="308" height="148" rx="8" fill="#d5b68c"/><rect x="100" y="22" width="160" height="184" rx="6" fill="#f2e7d8"/><rect x="142" y="132" width="76" height="74" rx="5" fill="#43677c"/><g fill="#526f82"><rect x="119" y="42" width="31" height="31" rx="3"/><rect x="164" y="42" width="31" height="31" rx="3"/><rect x="209" y="42" width="31" height="31" rx="3"/><rect x="119" y="88" width="31" height="31" rx="3"/><rect x="164" y="88" width="31" height="31" rx="3"/><rect x="209" y="88" width="31" height="31" rx="3"/><rect x="40" y="82" width="37" height="36" rx="3"/><rect x="40" y="137" width="37" height="36" rx="3"/><rect x="283" y="82" width="37" height="36" rx="3"/><rect x="283" y="137" width="37" height="36" rx="3"/></g><path d="M0 206H360" stroke="#e8d9c0" stroke-width="8"/><text x="180" y="18" text-anchor="middle" fill="#e9d4b0" font-size="13" letter-spacing="3">HOTEL</text></svg><small>Ilustrație de concept</small></div></div>
+            <p v-if="gpCatalogBusy" class="gp-muted" role="status">Se încarcă informațiile din backend...</p><div v-for="e in gpCatalogErrors" :key="e" class="notice error" role="alert">{{e}}</div>
+            <div class="gp-section-head"><div><h3>Galerie de inspirație</h3><p>Fotografii din alte hoteluri, nu fotografii ale Hotel Demo.</p></div></div>
+            <div class="gp-grid gp-three"><article class="gp-card gp-photo" v-for="(photo,i) in gpPhotos" :key="photo.name"><div class="gp-image"><img v-if="gpLoadPhotos&&!gpPhotoErrors[i]" :src="photo.url" :alt="photo.name+' – fotografie de referință'" referrerpolicy="no-referrer" @error="gpPhotoErrors[i]=true"><svg v-else viewBox="0 0 300 170" role="img" :aria-label="photo.kind==='room'?'Ilustrație cameră':'Ilustrație restaurant'"><rect width="300" height="170" fill="#e8d8c6"/><path d="M0 112H300V170H0Z" fill="#bca58b"/><rect x="190" y="15" width="85" height="90" rx="4" fill="#94bbc6"/><path d="M232 15V105M190 60H275" stroke="#f5f0e9" stroke-width="5"/><g v-if="photo.kind==='room'"><rect x="48" y="48" width="145" height="78" rx="10" fill="#586a70"/><rect x="30" y="83" width="184" height="69" rx="9" fill="#f7f3ed"/><rect x="45" y="86" width="66" height="24" rx="7" fill="#fff"/><rect x="118" y="86" width="66" height="24" rx="7" fill="#fff"/><rect x="30" y="112" width="184" height="40" rx="5" fill="#8a9d8c"/><rect x="224" y="108" width="38" height="35" fill="#815e46"/></g><g v-else><ellipse cx="145" cy="110" rx="93" ry="31" fill="#f6f1e7"/><path d="M78 129L70 159M210 129L218 159" stroke="#6b523d" stroke-width="7"/><ellipse cx="117" cy="104" rx="27" ry="15" fill="#fff"/><ellipse cx="173" cy="104" rx="27" ry="15" fill="#fff"/><path d="M150 0V42" stroke="#6b523d" stroke-width="4"/><path d="M121 42H179L166 65H134Z" fill="#a98148"/></g></svg></div><div class="gp-pad"><h4>{{photo.name}}</h4><p v-if="gpLoadPhotos&&gpPhotoErrors[i]">Fotografia nu este disponibilă; se afișează ilustrația.</p><small>{{photo.credit}} · <a :href="photo.source" target="_blank" rel="noopener noreferrer">Sursă</a> · <a :href="photo.license" target="_blank" rel="noopener noreferrer">Licență</a></small></div></article></div>
+            <div class="gp-section-head"><div><h3>Tipuri de camere</h3><p>Catalog real din Spring Boot. Tarifele sunt cele configurate acum, nu tarifele propuse în simulator.</p></div></div><div v-if="!gpTypes.length&&!gpCatalogBusy" class="gp-card gp-pad">Nu sunt disponibile tipuri de camere.</div><div class="gp-grid gp-three"><article class="gp-card gp-pad" v-for="r in gpTypes" :key="r.id"><span class="gp-kicker">TIP #{{r.id}}</span><h4>{{r.name}}</h4><p>Capacitate: {{r.capacity}} persoane</p><strong class="gp-price">{{formatMoney(r.baseRate)}} <small>/ noapte</small></strong></article></div>
+            <div class="gp-section-head"><div><h3>Facilități propuse</h3><p>Exemple, de confirmat și configurat în backend.</p></div></div><div class="gp-grid gp-four"><article class="gp-card gp-pad" v-for="f in gpFacilities" :key="f[0]"><h4>{{f[0]}}</h4><p>{{f[1]}}</p></article></div>
+          </template>
+          <template v-if="gpTab==='stay'">
+            <div class="gp-section-head"><div><h3>Planifică sejurul</h3><p>275 lei pentru 1–3 nopți, 235 lei/noapte de la 4 nopți, aplicat tuturor nopților.</p></div><span class="gp-badge">CALCUL DEMO</span></div>
+            <div class="gp-grid gp-split"><section class="gp-card gp-pad"><h4>Date și oaspeți</h4><div class="form-grid gp-form"><div class="field"><label for="gp-in">Check-in</label><input id="gp-in" type="date" :min="today" v-model="gpStay.checkIn"></div><div class="field"><label for="gp-out">Check-out</label><input id="gp-out" type="date" :min="gpStay.checkIn" v-model="gpStay.checkOut"></div><div class="field"><label for="gp-adults">Adulți</label><select id="gp-adults" v-model.number="gpStay.adults"><option v-for="n in 6" :value="n">{{n}}</option></select></div><div class="field"><label for="gp-children">Copii</label><select id="gp-children" v-model.number="gpStay.children" @change="gpSetChildren"><option v-for="n in [0,1,2,3,4,5]" :value="n">{{n}}</option></select></div><div class="field" v-for="(age,i) in gpStay.ages" :key="i"><label :for="'gp-age-'+i">Vârsta copilului {{i+1}}</label><select :id="'gp-age-'+i" v-model="gpStay.ages[i]"><option value="">Selectează</option><option v-for="n in 18" :value="n-1">{{n-1}} ani</option></select></div></div><div v-if="gpStayError" class="notice error" role="alert">{{gpStayError}}</div><p>Capacitatea include toți adulții și copiii. Supliment copil (ipoteză demo): 0–5 ani gratuit, 6–11 ani 25 lei/noapte, 12–17 ani 37,50 lei/noapte, raportat la 50 lei/noapte. Cazarea este tarifată per cameră.</p><button class="btn" :disabled="!!gpStayError||gpAvailBusy" @click="gpCheckAvailability">{{gpAvailBusy?'Se verifică...':'Verifică disponibilitatea reală'}}</button></section>
+            <section class="gp-card gp-pad"><span class="gp-kicker">ESTIMARE CAZARE</span><h4>{{gpStayError?'Sejur invalid':gpNightCount+' nopți'}}</h4><dl class="gp-lines"><div><dt>Tarif/noapte</dt><dd>{{gpStayError?'—':formatMoney(gpRate)}}</dd></div><div><dt>Cazare</dt><dd>{{formatMoney(gpBaseTotal)}}</dd></div><div><dt>Reducere sejur</dt><dd class="gp-green">− {{formatMoney(gpSavings)}}</dd></div><div><dt>Suplimente copii (demo)</dt><dd>{{formatMoney(gpChildTotal)}}</dd></div></dl><div class="gp-total"><span>Total estimat</span><strong>{{gpStayError?'—':formatMoney(gpBaseTotal+gpChildTotal)}}</strong></div><p v-if="!gpStayError&&gpNightCount>=4" class="gp-green">Reducere aplicată tuturor nopților.</p><p>Acest calculator nu schimbă tariful salvat în backend.</p></section></div>
+            <div v-if="gpAvailError" class="notice error" role="alert">{{gpAvailError}}</div><section v-if="gpShownAvailability" class="gp-card gp-pad gp-availability"><span class="gp-kicker">DATE REALE · REST API</span><h4>Camere raportate disponibile ({{gpAvail.length}})</h4><p>Tariful de mai jos este cel calculat de backend; poate diferi de simulator. Disponibilitatea nu este garantată până la confirmarea rezervării în modulul existent.</p><p v-if="!gpAvail.length">Nu sunt camere disponibile pentru criteriile selectate.</p><div v-for="r in gpAvail" :key="r.roomId" class="gp-result"><div><strong>Camera {{r.number||('#'+r.roomId)}}</strong><span>{{r.roomTypeName}}</span></div><div><strong>{{formatMoney(r.totalAmount)}}</strong><span>{{formatMoney(r.nightlyRate)}} / noapte</span></div></div><button class="btn secondary" @click="navigate('reservations')">Deschide modulul Rezervări</button></section>
+          </template>
+          <template v-if="gpTab==='parking'">
+            <div class="gp-section-head"><div><h3>Parcare hotel</h3><p>Simulare: 20 de locuri, 25 lei/noapte, fără inventar real.</p></div><span class="gp-badge">DEMO</span></div><div class="gp-grid gp-split"><section class="gp-card gp-pad"><div class="gp-key"><span><i class="gp-dot free"></i>Liber</span><span><i class="gp-dot taken"></i>Ocupat (simulat)</span><span><i class="gp-dot chosen"></i>Selectat</span></div><div class="gp-lot"><template v-for="(row,i) in [gpSpots.slice(0,10),gpSpots.slice(10)]" :key="i"><div v-if="i===1" class="gp-drive">← Cale de acces →</div><div class="gp-parking-grid"><button v-for="s in row" :key="s.id" class="gp-spot" :class="{taken:s.occupied,chosen:gpParking===s.code}" :disabled="s.occupied" :aria-pressed="gpParking===s.code" :aria-label="s.code+' '+s.kind+(s.occupied?' ocupat':' liber')" @click="gpChooseSpot(s)"><strong>{{s.code}}</strong><small>{{s.kind}}</small></button></div></template></div></section><section class="gp-card gp-pad"><h4>Parcarea ta</h4><dl class="gp-lines"><div><dt>Locuri libere simulate</dt><dd>{{gpSpots.filter(s=>!s.occupied).length}} / 20</dd></div><div><dt>Loc ales</dt><dd>{{gpParking||'Neselectat'}}</dd></div><div><dt>Tarif propus</dt><dd>25 lei / noapte</dd></div><div><dt>Durata</dt><dd>{{gpStayError?'Sejur invalid':gpNightCount+' nopți'}}</dd></div></dl><div class="gp-total"><span>Total parcare</span><strong>{{formatMoney(gpParkingTotal)}}</strong></div><p>Locul este selectat doar în această previzualizare. Nu este blocat în baza de date.</p><div class="gp-actions"><button class="btn light" :disabled="!gpParking" @click="gpParking=null">Renunță la loc</button><button class="btn secondary" @click="gpTab='stay'">Modifică sejurul</button></div></section></div>
+          </template>
+          <template v-if="gpTab==='dining'">
+            <div class="gp-section-head"><div><h3>Restaurant și room service</h3><p>Meniu demonstrativ. Prețurile, alergenii și programul trebuie validați de bucătărie.</p></div><span class="gp-badge">DEMO</span></div><nav class="gp-tabs" aria-label="Categorii meniu"><button class="gp-tab" v-for="c in gpCategories" :key="c" :class="{selected:c===gpCategory}" :aria-pressed="c===gpCategory" @click="gpCategory=c">{{c}}</button></nav><div class="gp-grid gp-split"><div class="gp-grid gp-menu"><article class="gp-card gp-pad" v-for="d in gpFilteredDishes" :key="d.id"><span class="gp-kicker">{{d.category}}</span><h4>{{d.name}}</h4><p>{{d.desc}}</p><small>Alergeni (exemplu): {{d.allergens}}</small><div class="gp-menu-actions"><strong class="gp-price">{{formatMoney(d.price)}}</strong><div class="gp-qty"><button class="btn light small" :aria-label="'Scade '+d.name" :disabled="!gpCart[d.id]" @click="gpChangeQty(d.id,-1)">−</button><span>{{gpCart[d.id]||0}}</span><button class="btn secondary small" :aria-label="'Adaugă '+d.name" :disabled="(gpCart[d.id]||0)>=10" @click="gpChangeQty(d.id,1)">+</button></div></div></article></div><section class="gp-card gp-pad"><h4>Coș demonstrativ</h4><div class="field"><label for="gp-delivery">Servire</label><select id="gp-delivery" v-model="gpDelivery"><option value="room">Livrare în cameră</option><option value="table">La restaurant</option></select></div><p v-if="!gpCartLines.length">Coșul este gol.</p><dl v-else class="gp-lines"><div v-for="d in gpCartLines" :key="d.id"><dt>{{d.qty}} × {{d.name}}</dt><dd>{{formatMoney(d.total)}}</dd></div></dl><div class="gp-total"><span>Total meniu</span><strong>{{formatMoney(gpFoodTotal)}}</strong></div><p>Comanda nu este trimisă către bucătărie și nu este facturată.</p><div class="gp-actions"><button class="btn light" :disabled="!gpCartLines.length" @click="gpCart={}">Golește coșul</button><button class="btn" :disabled="!gpCartLines.length" @click="gpSimulateOrder">Simulează comanda</button><button class="btn secondary" @click="gpTab='summary'">Vezi rezumatul</button></div></section></div>
+          </template>
+          <template v-if="gpTab==='kitchen'">
+            <div class="gp-section-head"><div><h3>Panou bucătărie</h3><p>Simulare locală a fluxului comandă → preparare → servire. Nu există notificări sau personal de bucătărie conectat încă.</p></div><span class="gp-badge">DEMO</span></div>
+            <div class="gp-grid gp-four"><article class="gp-card gp-pad" v-for="s in ['NEW','PREPARING','READY','DELIVERED']" :key="s"><span class="gp-kicker">{{gpOrderLabel(s)}}</span><strong class="gp-price">{{gpOrders.filter(o=>o.status===s).length}}</strong></article></div>
+            <div class="gp-section-head"><h3>Comenzi simulate</h3><button class="btn secondary" @click="gpTab='dining'">Înapoi la meniu</button></div><div v-if="!gpOrders.length" class="gp-card gp-pad"><p>Nu există comenzi simulate. Adaugă produse în Restaurant și apasă „Simulează comanda”.</p></div>
+            <div class="gp-grid gp-split"><article class="gp-card gp-pad" v-for="o in gpOrders" :key="o.id"><div class="gp-banner"><h4>Comandă demo #{{o.id}}</h4><span class="gp-badge">{{gpOrderLabel(o.status)}}</span></div><p>{{o.delivery==='room'?'Livrare în cameră':'La restaurant'}}</p><dl class="gp-lines"><div v-for="d in o.lines" :key="d.id"><dt>{{d.qty}} × {{d.name}}</dt><dd>{{formatMoney(d.total)}}</dd></div></dl><div class="gp-total"><span>Valoare</span><strong>{{formatMoney(o.total)}}</strong></div><div class="gp-actions"><button v-if="['NEW','PREPARING','READY'].includes(o.status)" class="btn" @click="gpAdvanceOrder(o.id)">{{o.status==='NEW'?'Începe prepararea':o.status==='PREPARING'?'Marchează pregătită':'Marchează servită'}}</button><button v-if="o.status==='NEW'" class="btn light" @click="gpCancelOrder(o.id)">Anulează simularea</button></div></article></div>
+          </template>
+          <template v-if="gpTab==='explore'">
+            <div class="gp-section-head"><div><h3>Descoperă zona</h3><p>Exemple pentru Oradea; hotelul demonstrativ nu are o adresă geocodificată. Nu afișăm distanțe inventate.</p></div></div><div class="gp-grid gp-three"><article class="gp-card gp-pad" v-for="place in gpPlaces" :key="place[0]"><span class="gp-kicker">{{place[1]}}</span><h4>{{place[0]}}</h4><a :href="gpMapLink(place[0])" target="_blank" rel="noopener noreferrer">Vezi pe hartă ↗</a></article></div><div class="gp-section-head"><div><h3>Recenzii ale oaspeților</h3><p>Exemple fictive pentru design. Nu sunt evaluări reale sau verificate.</p></div></div><div class="gp-grid gp-split"><article class="gp-card gp-pad"><span class="gp-stars">★★★★★</span><h4>Sejur plăcut</h4><p>Camera a fost confortabilă, iar personalul atent.</p><small>Recenzie fictivă · exemplu pozitiv</small></article><article class="gp-card gp-pad"><span class="gp-stars">★★★☆☆</span><h4>Locație bună, parcare limitată</h4><p>Am aprecia mai multe locuri de parcare și un program extins al restaurantului.</p><small>Recenzie fictivă · exemplu de feedback</small></article></div>
+          </template>
+          <template v-if="gpTab==='summary'">
+            <div class="gp-section-head"><div><h3>Rezumatul sejurului</h3><p>Costuri și servicii într-un singur loc.</p></div><span class="gp-badge">NU ESTE FACTURĂ</span></div><div class="gp-grid gp-split"><section class="gp-card gp-pad"><h4>Servicii suplimentare de interes</h4><p>Selecții locale, fără solicitare trimisă sau tarif inclus.</p><label class="gp-service" v-for="s in ['Mic dejun inclus','Check-in online','Late check-out','SPA','Transfer aeroport','Pat suplimentar','Solicitare către recepție']" :key="s"><input type="checkbox" v-model="gpServices" :value="s">{{s}}</label><div class="gp-actions"><button class="btn secondary" @click="gpTab='stay'">Editează sejurul</button><button class="btn light" @click="gpReset">Resetează simularea</button></div></section><section class="gp-card gp-pad"><h4>Costuri estimate · RON</h4><p>{{formatStayDate(gpStay.checkIn)}} – {{formatStayDate(gpStay.checkOut)}}</p><p v-if="gpStayError" class="notice error" role="alert">{{gpStayError}}</p><dl class="gp-lines"><div><dt>Cazare (după reducere)</dt><dd>{{formatMoney(gpBaseTotal)}}</dd></div><div><dt>Suplimente copii</dt><dd>{{formatMoney(gpChildTotal)}}</dd></div><div><dt>Parcare {{gpParking||''}}</dt><dd>{{formatMoney(gpParkingTotal)}}</dd></div><div><dt>Restaurant (coș curent)</dt><dd>{{formatMoney(gpFoodTotal)}}</dd></div><div><dt>Comenzi simulate active/servite</dt><dd>{{formatMoney(gpOrderedTotal)}}</dd></div><div v-if="gpServices.length"><dt>Servicii selectate</dt><dd>{{gpServices.join(', ')}} · tarif necunoscut</dd></div></dl><div class="gp-total"><span>Total demonstrativ</span><strong>{{gpStayError?'—':formatMoney(gpTotal)}}</strong></div><p>Nu este ofertă fermă, factură sau confirmare. Nu se colectează date personale ori date de card. Rezervările reale se gestionează prin modulul existent.</p><button class="btn" @click="navigate('reservations')">Mergi la rezervările reale</button></section></div>
+          </template>
+        </section>
+
+        <!-- AI -->
+        <template v-if="view==='ai'">
+          <div class="page-head"><div><h2>Asistent Gemini</h2><p>Propunere de sarcină dintr-o cerere în limbaj natural</p></div></div>
+          <div v-if="aiError" class="notice error" role="alert">{{aiError}}</div>
+          <div class="split">
+            <section class="panel">
+              <div class="panel-head"><h3>1. Descrie problema</h3><button class="btn light small" :disabled="aiBusy||aiLoadingRooms" @click="loadAiRooms">Reîncarcă camere</button></div>
+              <form class="panel-pad workspace" @submit.prevent="generateAi">
+                <div class="field"><label for="ai-room">Cameră</label><select id="ai-room" v-model.number="aiForm.roomId" required :disabled="aiBusy||aiLoadingRooms||!aiRoomsLoaded||aiResult?.status==='READY'||!!aiTaskId"><option value="">{{aiLoadingRooms?'Se încarcă...':'Alege camera'}}</option><option v-for="r in aiRooms" :key="r.id" :value="r.id">Camera {{r.number}} · {{labelValue(r.operationalStatus)}}</option></select></div>
+                <div v-if="aiRoomsLoaded&&!aiRooms.length" class="empty">Nu există camere eligibile.</div>
+                <div class="field"><label for="ai-input">Descrierea problemei</label><textarea id="ai-input" v-model="aiForm.inputText" required maxlength="2000" placeholder="Ex.: Aerul condiționat nu funcționează." :disabled="aiBusy||aiResult?.status==='READY'||!!aiTaskId"></textarea><small class="helper">{{aiForm.inputText.length}} / 2000 · Nu include date personale.</small></div>
+                <div class="action-row"><button class="btn" type="submit" :disabled="aiBusy||aiLoadingRooms||!aiRoomsLoaded||!aiForm.roomId||!aiForm.inputText.trim()||aiResult?.status==='READY'||!!aiTaskId">{{aiBusy&&!aiSuggestion?'Se generează...':'Generează sugestie'}}</button><button v-if="aiResult" type="button" class="btn secondary" :disabled="aiBusy" @click="resetAi">Sugestie nouă</button></div>
+                <p class="helper">Solicitarea este transmisă către Gemini prin backend. Nicio sarcină nu este creată automat.</p>
+              </form>
+            </section>
+            <section class="panel">
+              <div class="panel-head"><h3>2. Verifică și confirmă</h3><span v-if="aiResult" class="tag" :class="aiResult.status==='READY'||aiResult.status==='USED'?'DONE':aiResult.status==='FAILED'?'CANCELLED':''">{{aiResult.status}}</span></div>
+              <div v-if="!aiSuggestion" class="empty" role="status">{{aiBusy?'Se așteaptă răspunsul Gemini...':'Sugestia va apărea aici după generare.'}}</div>
+              <div v-else class="panel-pad workspace">
+                <p class="helper">Interacțiune #{{aiResult.id}} · {{aiResult.model}}</p>
+                <h3>{{aiSuggestion.title}}</h3><p style="overflow-wrap:anywhere;white-space:pre-wrap">{{aiSuggestion.description}}</p>
+                <dl class="details"><div><dt>Tip</dt><dd>{{labelValue(aiSuggestion.type)}}</dd></div><div><dt>Departament</dt><dd>{{labelValue(aiSuggestion.department)}}</dd></div><div><dt>Prioritate</dt><dd>{{labelValue(aiSuggestion.priority)}}</dd></div></dl>
+                <form v-if="aiResult.status==='READY'" class="workspace" @submit.prevent="confirmAi"><div class="field"><label for="ai-due">Termen limită (ora locală a dispozitivului)</label><input id="ai-due" type="datetime-local" v-model="aiDueAt" required :disabled="aiBusy"></div><p class="helper">Verifică sugestia înainte de confirmare. Sarcina va fi creată fără angajat alocat.</p><button class="btn" type="submit" :disabled="aiBusy||!aiDueAt">{{aiBusy?'Se confirmă...':'Confirmă și creează sarcina'}}</button></form>
+                <div v-if="aiTaskId" class="notice" role="status">Sarcina #{{aiTaskId}} a fost creată cu succes.</div><button v-if="aiTaskId" class="btn secondary" @click="navigate('tasks')">Vezi sarcinile</button>
+              </div>
+            </section>
+          </div>
+        </template>
+      </main>
+    </div>
+  </div>
+
+  <!-- Formular CRUD -->
+  <div v-if="modal==='form'" class="overlay" @click.self="closeModal"><section class="modal" role="dialog" aria-modal="true"><div class="modal-head"><h3>{{editingId?'Editează':'Adaugă'}} · {{resourceTitle(formResource)}}</h3><button class="btn light small" @click="closeModal">Închide ✕</button></div><form @submit.prevent="saveForm"><div class="modal-body"><div v-if="error" class="notice error" role="alert">{{error}}</div><div class="form-grid"><div v-for="f in currentFields" :key="f.key" class="field" :class="{wide:f.wide}"><label :for="'field-'+f.key">{{f.title}}</label><select v-if="f.type==='select'" :id="'field-'+f.key" v-model="form[f.key]" :required="f.required"><option value="" :disabled="f.required">Alege</option><option v-for="op in fieldOptions(f)" :key="op.value" :value="op.value">{{op.label}}</option></select><textarea v-else-if="f.type==='textarea'" :id="'field-'+f.key" v-model="form[f.key]"></textarea><label v-else-if="f.type==='checkbox'" class="check-row"><input :id="'field-'+f.key" type="checkbox" v-model="form[f.key]">Activ</label><input v-else :id="'field-'+f.key" v-model="form[f.key]" @input="suggestRoomFloor(f,$event.target.value)" :type="f.type||'text'" :step="f.step" :required="f.required" :min="f.min" :maxlength="f.maxlength"><p v-if="formResource==='rooms'&&f.key==='floor'" class="helper">Etaj sugerat automat pentru numere de 3–4 cifre (402 → 4, 1205 → 12). Îl poți modifica manual.</p></div></div></div><div class="modal-foot"><button type="button" class="btn light" @click="closeModal">Renunță</button><button class="btn" :disabled="busy">{{editingId?'Salvează':'Creează'}}</button></div></form></section></div>
+
+  <!-- Detalii generale -->
+  <div v-if="modal==='details'" class="overlay" @click.self="closeModal"><section class="modal" role="dialog" aria-modal="true"><div class="modal-head"><h3>Detalii · #{{detail?.id}}</h3><button class="btn light small" @click="closeModal">Închide ✕</button></div><div class="modal-body"><dl class="details"><div v-for="(val,key) in detail"
+     :key="key"
+     :style="view==='reservations' && key==='participants'
+       ? {'grid-column':'1 / -1'}
+       : null">
+
+  <dt>
+    {{view==='reservations'
+      ? reservationDetailLabel(key)
+      : labelValue(key)}}
+  </dt>
+
+  <dd v-if="view==='reservations' && key==='participants'">
+
+    <div v-if="Array.isArray(val) && val.length"
+         style="display:grid;gap:8px;margin-top:8px">
+
+      <div v-for="(p,i) in val"
+           :key="i"
+           style="border:1px solid #dce5f4;border-radius:10px;padding:12px;display:grid;gap:5px">
+
+        <strong>
+          {{reservationParticipantName(p)}}
+        </strong>
+
+        <small class="muted">
+          {{reservationParticipantRole(p)}}
+        </small>
+
+      </div>
+
+    </div>
+
+    <span v-else>
+      Nu sunt disponibile detalii individuale.
+    </span>
+
+  </dd>
+
+  <dd v-else-if="view==='reservations'">
+    {{reservationDetailValue(key,val)}}
+  </dd>
+
+  <dd v-else>{{Array.isArray(val)?val.join(', '):typeof val==='object'?JSON.stringify(val):String(val??'—')}}</dd>
+
+</div></dl></div><div class="modal-foot"><button class="btn" @click="closeModal">Am înțeles</button><button v-if="view==='reservations' && detail?.status==='CONFIRMED'" class="btn secondary" @click="openReservationEdit(detail)">Modifică rezervarea</button></div></section></div>
+
+  <!-- Wizard rezervare -->
+  <div v-if="modal==='wizard'" class="overlay" @click.self="closeModal"><section class="modal" role="dialog" aria-modal="true"><div class="modal-head"><h3>{{reservationEditId?'Modifică rezervarea':'Rezervare nouă'}}</h3><button class="btn light small" @click="closeModal">Închide ✕</button></div><div class="modal-body">
+    <div v-if="error" class="notice error" role="alert">{{error}}</div>
+    <div class="wizard-steps"><span v-for="n in [1,2,3,4]" :key="n" class="step" :class="{on:wizard.step===n}">{{n}} · {{['Sejur','Cameră','Oaspeți','Confirmare'][n-1]}}</span></div>
+        <div v-if="wizard.step===1" class="workspace">
+
+      <h3>Configurează sejurul</h3>
+
+      <div class="form-grid">
+
+        <div class="field">
+
+          <label>Sosire (check-in)</label>
+
+          <input type="date"
+                 :min="today"
+                 v-model="wizard.checkIn"
+                 required>
+
+          <small class="helper">
+            {{formatStayDate(wizard.checkIn)}}
+          </small>
+
+        </div>
+
+        <div class="field">
+
+          <label>Plecare (check-out)</label>
+
+          <input type="date"
+                 :min="wizard.checkIn"
+                 v-model="wizard.checkOut"
+                 required>
+
+          <small class="helper">
+            {{formatStayDate(wizard.checkOut)}}
+          </small>
+
+        </div>
+
+        <template v-if="!wizardPricingLegacy">
+
+          <div class="field">
+
+            <label for="wizard-adults">Adulți</label>
+
+            <select id="wizard-adults"
+                    v-model.number="wizard.adultCount"
+                    @change="syncWizardComposition">
+
+              <option v-for="n in 20"
+                      :key="n"
+                      :value="n">{{n}}</option>
+
+            </select>
+
+          </div>
+
+          <div class="field">
+
+            <label for="wizard-children">Copii</label>
+
+            <select id="wizard-children"
+                    v-model.number="wizard.childCount"
+                    @change="syncWizardComposition">
+
+              <option v-for="n in 20"
+                      :key="n"
+                      :value="n-1">{{n-1}}</option>
+
+            </select>
+
+          </div>
+
+          <div class="field"
+               v-for="(age,i) in wizard.childAges"
+               :key="i">
+
+            <label :for="'wizard-child-age-'+i">
+              Vârsta copilului {{i+1}}
+            </label>
+
+            <select :id="'wizard-child-age-'+i"
+                    v-model="wizard.childAges[i]">
+
+              <option value="">
+                Alege vârsta
+              </option>
+
+              <option v-for="n in 18"
+                      :key="n"
+                      :value="n-1">
+                {{n-1}} ani
+              </option>
+
+            </select>
+
+            <small v-if="age!=='' && age!==null"
+                   style="color:#15803d">
+
+              {{Number(age)<=5
+                ?'Cazare gratuită'
+                :Number(age)<=11
+                  ?'Reducere 50%'
+                  :'Reducere 25%'}}
+
+            </small>
+
+          </div>
+
+        </template>
+
+        <template v-else>
+
+          <div class="field">
+
+            <label>Număr oaspeți</label>
+
+            <input type="number"
+                   min="1"
+                   max="20"
+                   v-model.number="wizard.guestCount">
+
+          </div>
+
+          <div class="field wide">
+
+            <p class="helper">
+
+              Această rezervare folosește politica tarifară
+              anterioară, per cameră.
+
+            </p>
+
+          </div>
+
+        </template>
+
+      </div>
+
+      <div style="background:#eef3fc;border:1px solid #dce5f4;border-radius:12px;padding:18px">
+
+        <dl class="details">
+
+          <div>
+
+            <dt>Total persoane</dt>
+
+            <dd>{{wizard.guestCount}}</dd>
+
+          </div>
+
+          <div>
+
+            <dt>Durată sejur</dt>
+
+            <dd>{{wizardNights}} nopți</dd>
+
+          </div>
+
+        </dl>
+
+        <p v-if="wizardNights>=5 && !wizardPricingLegacy"
+           style="color:#15803d;font-weight:600">
+
+          &#10003; Reducerea pentru sejur lung se aplică
+          tuturor nopților.
+
+        </p>
+
+        <p v-else-if="!wizardPricingLegacy"
+           class="helper">
+
+          Reducerea de sejur se activează de la 5 nopți.
+
+        </p>
+
+      </div>
+
+      <p v-if="wizardStayError"
+         class="helper"
+         role="status">
+
+        {{wizardStayError}}
+
+      </p>
+
+      <p v-if="wizardNights>30" class="helper">
+        Atenție: verifică perioada sejurului de peste 30 de nopți.
+      </p>
+
+    </div>
+        <div v-if="wizard.step===2" class="workspace">
+
+      <h3>Camere disponibile</h3>
+
+      <p class="muted">
+
+        {{formatStayDate(wizard.checkIn)}} –
+        {{formatStayDate(wizard.checkOut)}}
+
+        · {{wizardNights}} nopți
+
+        · {{wizard.guestCount}} persoane
+
+      </p>
+
+      <div v-if="!wizard.available.length"
+           class="empty">
+
+        Nu există camere disponibile pentru criteriile selectate.
+
+      </div>
+
+      <div class="availability">
+
+        <button v-for="r in wizard.available"
+                :key="r.roomId"
+                type="button"
+                class="option"
+                :class="{selected:Number(wizard.roomId)===Number(r.roomId)}"
+                :aria-pressed="Number(wizard.roomId)===Number(r.roomId)"
+                @click="wizard.roomId=r.roomId;error=''">
+
+          <span style="display:grid;gap:7px;text-align:left">
+
+            <strong>
+
+              Camera {{r.number}} · {{r.roomTypeName}}
+
+            </strong>
+
+            <small v-if="r.isCurrent">
+
+              Camera rezervării existente
+
+            </small>
+
+            <small>
+
+              Tarif total/noapte:
+              {{formatMoney(r.nightlyRate)}}
+
+            </small>
+
+            <template v-if="r.pricingPolicy==='DYNAMIC_V1'">
+
+              <small>
+
+                Adulți: {{formatMoney(r.adultsAmount)}}
+
+              </small>
+
+              <small>
+
+                Copii: {{formatMoney(r.childrenAmount)}}
+
+              </small>
+
+              <small v-if="r.longStayDiscountApplied"
+                     style="color:#15803d">
+
+                Reducere sejur:
+                {{formatMoney(r.longStayDiscountAmount)}}
+
+              </small>
+
+            </template>
+
+            <small v-else>
+
+              Tarifare istorică per cameră
+
+            </small>
+
+          </span>
+
+          <span style="text-align:right">
+
+            <small>Total sejur</small>
+
+            <strong>
+
+              {{formatMoney(r.totalAmount)}}
+
+            </strong>
+
+          </span>
+
+        </button>
+
+      </div>
+
+      <p class="helper">
+
+        Prețurile sunt calculate de server.
+        Disponibilitatea este verificată din nou la confirmare.
+
+      </p>
+
+    </div>
+        <div v-if="wizard.step===3" class="workspace">
+
+      <div style="background:#eef3fc;border:1px solid #dce5f4;border-radius:12px;padding:18px">
+
+        <h3 style="margin:0 0 8px">
+          Oaspeții rezervării
+        </h3>
+
+        <p v-if="!wizardPricingLegacy" style="margin:0">
+
+          {{wizard.adultCount}} adulți ·
+          {{wizard.childCount}} copii
+
+        </p>
+
+        <p v-else style="margin:0">
+
+          {{wizard.guestCount}} persoane · Tarifare istorică
+
+        </p>
+
+      </div>
+
+      <div class="field">
+
+        <label for="wizard-primary">
+
+          {{wizardPricingLegacy
+            ?'Titularul rezervării'
+            :'Titularul rezervării – Adult'}}
+
+        </label>
+
+        <select id="wizard-primary"
+                :value="wizard.primaryGuestId"
+                :disabled="busy"
+                @change="selectWizardPrimaryGuest($event.target.value)">
+
+          <option value="">
+            Alege titularul rezervării
+          </option>
+
+          <option v-for="g in activeGuests.filter(g=>!wizard.childGuestIds.includes(Number(g.id)))"
+                  :key="g.id"
+                  :value="g.id">
+
+            #{{g.id}} · {{g.firstName}} {{g.lastName}} · {{g.phone}}
+
+          </option>
+
+        </select>
+
+        <small v-if="wizardPrimaryGuest"
+               style="color:#15803d">
+
+          &#10003; Titularul este inclus automat.
+
+        </small>
+
+        <button type="button"
+                class="btn secondary small"
+                :disabled="busy"
+                @click="openGuestFromWizard()">
+
+          + Creează oaspete adult
+
+        </button>
+
+      </div>
+
+      <div v-if="wizardPrimaryGuest && wizardAdultTarget>1"
+           class="field">
+
+        <label>
+
+          {{wizardPricingLegacy
+            ?'Oaspeți suplimentari'
+            :'Oaspeți suplimentari – Adulți'}}
+
+        </label>
+
+        <p class="helper">
+
+          Adulți selectați:
+          {{wizardAdultSelected}} / {{wizardAdultTarget}}
+
+        </p>
+
+        <div v-if="!wizardAdditionalGuests.length"
+             class="empty">
+
+          Nu există alți oaspeți disponibili.
+
+        </div>
+
+        <div style="display:grid;gap:8px;max-height:240px;overflow:auto;padding:2px">
+
+          <label v-for="g in wizardAdditionalGuests"
+                 :key="g.id"
+                 :style="{
+                   display:'flex',
+                   alignItems:'center',
+                   gap:'12px',
+                   padding:'14px',
+                   border:'1px solid',
+                   borderColor:wizard.adultGuestIds.includes(Number(g.id))?'#3478da':'#dce2eb',
+                   background:wizard.adultGuestIds.includes(Number(g.id))?'#eef4ff':'#fff',
+                   borderRadius:'10px'
+                 }">
+
+            <input type="checkbox"
+                   style="width:19px;height:19px;flex-shrink:0;accent-color:#3478da"
+                   :checked="wizard.adultGuestIds.includes(Number(g.id))"
+                   :disabled="busy || (!wizard.adultGuestIds.includes(Number(g.id)) && wizardAdultSelected>=wizardAdultTarget)"
+                   @change="toggleWizardAdditionalGuest(g.id,$event.target.checked)">
+
+            <span style="display:grid;gap:4px">
+
+              <strong>
+                {{g.firstName}} {{g.lastName}}
+              </strong>
+
+              <small class="muted">
+                #{{g.id}} · {{g.phone}}
+              </small>
+
+            </span>
+
+          </label>
+
+        </div>
+
+      </div>
+
+      <div v-if="!wizardPricingLegacy && wizardPrimaryGuest && wizardChildTarget>0"
+           class="workspace">
+
+        <h3>Oaspeți suplimentari – Copii</h3>
+
+        <p class="helper">
+
+          Identifică fiecare copil pentru care a fost calculat tariful.
+
+        </p>
+
+        <div v-for="(age,i) in wizard.childAges"
+             :key="i"
+             style="border:1px solid #dce5f4;border-radius:12px;padding:16px;display:grid;gap:12px">
+
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+
+            <strong>
+
+              Copilul {{i+1}} · {{age}} ani
+
+            </strong>
+
+            <span style="color:#15803d;font-weight:600">
+
+              {{wizardChildDiscountLabel(age)}}
+
+            </span>
+
+          </div>
+
+          <div class="field">
+
+            <label :for="'wizard-child-'+i">
+
+              Identitatea copilului
+
+            </label>
+
+            <select :id="'wizard-child-'+i"
+                    :value="wizard.childGuestIds[i]||''"
+                    :disabled="busy"
+                    @change="selectWizardChild(i,$event.target.value)">
+
+              <option value="">
+                Selectează copilul
+              </option>
+
+              <option v-for="g in wizardChildOptions(i)"
+                      :key="g.id"
+                      :value="g.id">
+
+                #{{g.id}} · {{g.firstName}} {{g.lastName}}
+
+              </option>
+
+            </select>
+
+          </div>
+
+          <button type="button"
+                  class="btn secondary small"
+                  :disabled="busy"
+                  @click="openGuestFromWizard(i)">
+
+            + Adaugă copil nou
+
+          </button>
+
+          <small v-if="wizard.childGuestIds[i]"
+                 style="color:#15803d">
+
+            &#10003; Copil asociat rezervării.
+
+          </small>
+
+          <small v-else class="helper">
+
+            Alege un oaspete existent sau înregistrează copilul.
+            Telefonul titularului poate fi folosit drept contact.
+
+          </small>
+
+        </div>
+
+      </div>
+
+      <div style="padding:16px;border:1px solid #dce2eb;border-radius:12px">
+
+        <dl v-if="!wizardPricingLegacy"
+            class="details">
+
+          <div>
+
+            <dt>Adulți selectați</dt>
+
+            <dd>
+
+              {{wizardAdultSelected}} / {{wizardAdultTarget}}
+
+            </dd>
+
+          </div>
+
+          <div v-if="wizardChildTarget>0">
+
+            <dt>Copii selectați</dt>
+
+            <dd>
+
+              {{wizardChildSelected}} / {{wizardChildTarget}}
+
+            </dd>
+
+          </div>
+
+        </dl>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+
+          <strong>Total oaspeți selectați</strong>
+
+          <strong :style="{color:wizardGuestsComplete?'#15803d':'#64748b'}">
+
+            {{wizard.guestIds.length}} / {{wizard.guestCount}}
+
+          </strong>
+
+        </div>
+
+        <div style="height:8px;background:#e5eaf1;border-radius:10px;overflow:hidden;margin:12px 0">
+
+          <div :style="{
+            height:'100%',
+            width:Math.min(100,wizard.guestIds.length/Number(wizard.guestCount)*100)+'%',
+            background:wizardGuestsComplete?'#16a34a':'#3478da',
+            transition:'width .2s'
+          }"></div>
+
+        </div>
+
+        <p v-if="wizardGuestsComplete"
+           style="color:#15803d;margin:0">
+
+          &#10003; Toți oaspeții necesari au fost identificați.
+
+        </p>
+
+        <p v-else class="helper">
+
+          Completează titularul și toți participanții necesari.
+
+        </p>
+
+      </div>
+
+    </div>
+        <div v-if="wizard.step===4" class="workspace">
+
+      <h3>Rezumatul rezervării</h3>
+
+      <dl class="details">
+
+        <div>
+
+          <dt>Interval</dt>
+
+          <dd>
+
+            {{formatStayDate(wizard.checkIn)}} →
+            {{formatStayDate(wizard.checkOut)}}
+
+          </dd>
+
+        </div>
+
+        <div>
+
+          <dt>Durată</dt>
+
+          <dd>{{wizardNights}} nopți</dd>
+
+        </div>
+
+        <div>
+
+          <dt>Cameră</dt>
+
+          <dd>{{selectedAvailableRoom?.number}}</dd>
+
+        </div>
+
+        <div>
+
+          <dt>Titular</dt>
+
+          <dd>
+
+            {{wizardPrimaryGuest
+              ?wizardPrimaryGuest.firstName+' '+wizardPrimaryGuest.lastName
+              :'—'}}
+
+          </dd>
+
+        </div>
+
+        <div>
+
+          <dt>Oaspeți ({{wizard.guestCount}})</dt>
+
+          <dd>
+
+            {{wizardParticipantSummary}}
+
+          </dd>
+
+        </div>
+
+        <template v-if="!wizardPricingLegacy">
+
+          <div>
+
+            <dt>Adulți</dt>
+
+            <dd>{{wizard.adultCount}}</dd>
+
+          </div>
+
+          <div>
+
+            <dt>Copii</dt>
+
+            <dd>{{wizard.childCount}}</dd>
+
+          </div>
+
+          <div v-if="wizard.childCount">
+
+            <dt>Vârste copii</dt>
+
+            <dd>{{wizard.childAges.join(', ')}} ani</dd>
+
+          </div>
+
+        </template>
+
+      </dl>
+
+      <div v-if="selectedAvailableRoom"
+           style="border:1px solid #dce5f4;border-radius:12px;padding:20px;background:#f8fafc">
+
+        <h3>Detalii tarifare</h3>
+
+        <dl class="details">
+
+          <div>
+
+            <dt>Tarif standard</dt>
+
+            <dd>
+
+              {{formatMoney(selectedAvailableRoom.standardRate)}}
+
+            </dd>
+
+          </div>
+
+          <template v-if="!wizardPricingLegacy">
+
+            <div>
+
+              <dt>Tarif aplicat primului adult/noapte</dt>
+
+              <dd>
+
+                {{formatMoney(selectedAvailableRoom.appliedRate)}}
+
+              </dd>
+
+            </div>
+
+            <div v-if="wizard.adultCount>1">
+
+              <dt>Adult suplimentar/noapte</dt>
+
+              <dd>
+
+                {{formatMoney(selectedAvailableRoom.additionalAdultNightlyRate)}}
+
+              </dd>
+
+            </div>
+
+            <div>
+
+              <dt>Cost total adulți</dt>
+
+              <dd>
+
+                {{formatMoney(selectedAvailableRoom.adultsAmount)}}
+
+              </dd>
+
+            </div>
+
+            <div>
+
+              <dt>Cost total copii</dt>
+
+              <dd>
+
+                {{formatMoney(selectedAvailableRoom.childrenAmount)}}
+
+              </dd>
+
+            </div>
+
+            <div v-if="selectedAvailableRoom.longStayDiscountApplied">
+
+              <dt>Reducere sejur inclusă</dt>
+
+              <dd style="color:#15803d">
+
+                {{formatMoney(selectedAvailableRoom.longStayDiscountAmount)}}
+
+              </dd>
+
+            </div>
+
+          </template>
+
+          <div>
+
+            <dt>Tarif total/noapte</dt>
+
+            <dd>
+
+              {{formatMoney(selectedAvailableRoom.nightlyRate)}}
+
+            </dd>
+
+          </div>
+
+        </dl>
+
+        <div style="border-top:1px solid #dce5f4;margin-top:16px;padding-top:16px;display:flex;justify-content:space-between;align-items:center;gap:12px">
+
+          <strong>Total estimat</strong>
+
+          <strong style="font-size:26px;color:#15803d">
+
+            {{formatMoney(selectedAvailableRoom.totalAmount)}}
+
+          </strong>
+
+        </div>
+
+      </div>
+
+      <p v-if="wizardPricingLegacy" class="helper">
+
+        Rezervarea păstrează politica tarifară LEGACY.
+
+      </p>
+
+      <p class="helper">
+
+        Prețul final este calculat de backend la salvare.
+
+      </p>
+
+    </div>
+  </div><div class="modal-foot"><button class="btn light" @click="closeModal">Renunță</button><button v-if="wizard.step>1" class="btn secondary" @click="wizard.step--">← Înapoi</button><button v-if="wizard.step<4" class="btn" :disabled="busy || (wizard.step===1 && !!wizardStayError) || (wizard.step===2 && !selectedAvailableRoom) || (wizard.step===3 && !wizardGuestsComplete)" @click="wizardNext">Continuă →</button><button v-if="wizard.step===4" class="btn" :disabled="busy" @click="saveReservation">{{reservationEditId?'Salvează modificarea':'Confirmă rezervarea'}}</button></div></section></div>
+
+  <!-- Repartizare / status sarcină -->
+  <div v-if="modal==='assign'||modal==='status'" class="overlay" @click.self="closeModal"><section class="modal" role="dialog" aria-modal="true"><div class="modal-head"><h3>{{modal==='assign'?'Repartizare sarcină':'Schimbare stare'}} #{{detail?.id}}</h3><button class="btn light small" @click="closeModal">Închide ✕</button></div><div class="modal-body"><div v-if="error" class="notice error" role="alert">{{error}}</div><div v-if="modal==='assign'" class="field"><label>Angajat</label><select v-model.number="actionValue"><option value="">Alege angajatul</option><option v-for="e in eligibleEmployees" :value="e.id" :key="e.id">#{{e.id}} {{e.firstName}} {{e.lastName}} · {{e.department}}</option></select></div><div v-else class="field"><label>Stare nouă</label><select v-model="actionValue"><option v-for="s in statusOptions" :value="s">{{labelValue(s)}}</option></select></div><p class="helper">Se transmite versiunea actuală (#{{detail?.version}}). Serverul verifică permisiunile și tranzițiile.</p></div><div class="modal-foot"><button class="btn light" @click="closeModal">Renunță</button><button class="btn" :disabled="busy||!actionValue" @click="submitTaskAction">Confirmă</button></div></section></div>
+
+  <div v-if="toast" class="flash" role="status">{{toast}}</div>
+</div>
+<script src="/vue.global.prod.js"></script>
+<script src="/hotel-app.js"></script>
+<script>Vue.createApp(createHotelApp()).mount('#app');</script>
+</body>
+</html>
+

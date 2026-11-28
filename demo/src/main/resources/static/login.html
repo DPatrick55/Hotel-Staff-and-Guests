@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+
+  <title>Autentificare | Hotel Staff and Guests</title>
+
+  <link rel="stylesheet" href="/hotel-ui.css">
+</head>
+
+<body>
+
+<main class="login-wrap">
+
+  <section class="login-box" aria-labelledby="login-title">
+
+    <div class="login-logo">H</div>
+
+    <h1 class="brand-title" id="login-title">
+      Hotel Staff &amp; Guests
+    </h1>
+
+    <p class="sub" id="subtitle">
+      Bine ai venit la Hotel Demo · ★★★★☆
+    </p>
+
+    <!-- FORMULAR AUTENTIFICARE -->
+
+    <form id="loginForm">
+
+      <div class="field">
+        <label for="username">Utilizator</label>
+
+        <input
+                id="username"
+                name="username"
+                autocomplete="username"
+                required
+                maxlength="80">
+      </div>
+
+      <div class="field">
+        <label for="password">Parolă</label>
+
+        <input
+                id="password"
+                name="password"
+                type="password"
+                autocomplete="current-password"
+                required>
+      </div>
+
+      <button class="btn"
+              type="submit"
+              id="loginButton">
+        Autentificare
+      </button>
+
+    </form>
+
+    <!-- FORMULAR INREGISTRARE CLIENT -->
+
+    <form id="registerForm" class="hide" hidden>
+
+      <div class="field">
+        <label for="firstName">Prenume</label>
+
+        <input
+                id="firstName"
+                autocomplete="given-name"
+                maxlength="100"
+                required>
+      </div>
+
+      <div class="field">
+        <label for="lastName">Nume</label>
+
+        <input
+                id="lastName"
+                autocomplete="family-name"
+                maxlength="100"
+                required>
+      </div>
+
+      <div class="field">
+        <label for="email">Adresă de e-mail</label>
+
+        <input
+                id="email"
+                type="email"
+                autocomplete="email"
+                maxlength="254"
+                required>
+      </div>
+
+      <div class="field">
+        <label for="phone">Număr de telefon</label>
+
+        <input
+                id="phone"
+                type="tel"
+                autocomplete="tel"
+                maxlength="30"
+                required>
+      </div>
+
+      <div class="field">
+        <label for="registerUsername">
+          Nume de utilizator
+        </label>
+
+        <input
+                id="registerUsername"
+                autocomplete="username"
+                minlength="3"
+                maxlength="80"
+                pattern="[a-zA-Z0-9._\-]{3,80}"
+                required>
+      </div>
+
+      <div class="field">
+        <label for="registerPassword">Parolă</label>
+
+        <input
+                id="registerPassword"
+                type="password"
+                autocomplete="new-password"
+                minlength="8"
+                maxlength="72"
+                required>
+      </div>
+
+      <div class="field">
+        <label for="confirmPassword">
+          Confirmă parola
+        </label>
+
+        <input
+                id="confirmPassword"
+                type="password"
+                autocomplete="new-password"
+                minlength="8"
+                maxlength="72"
+                required>
+      </div>
+
+      <button class="btn"
+              type="submit"
+              id="registerButton">
+        Creează cont
+      </button>
+
+    </form>
+
+    <!-- MESAJE -->
+
+    <div id="message"
+         class="notice hide"
+         role="alert">
+    </div>
+
+    <!-- SCHIMBARE FORMULAR -->
+
+    <p class="helper" id="switchText">
+      Nu ai încă un cont de client?
+    </p>
+
+    <button class="btn light"
+            type="button"
+            id="switchButton">
+      Creează un cont de client
+    </button>
+
+    <p class="helper">
+      Acces securizat pentru clienți și personalul hotelului.
+      Sesiunea este administrată de server.
+    </p>
+
+  </section>
+
+</main>
+
+<script>
+
+  (() => {
+
+    'use strict';
+
+    const API = '/api/v1/auth';
+
+    const loginForm =
+            document.getElementById('loginForm');
+
+    const registerForm =
+            document.getElementById('registerForm');
+
+    const message =
+            document.getElementById('message');
+
+    const loginButton =
+            document.getElementById('loginButton');
+
+    const registerButton =
+            document.getElementById('registerButton');
+
+    const switchButton =
+            document.getElementById('switchButton');
+
+    const switchText =
+            document.getElementById('switchText');
+
+    const subtitle =
+            document.getElementById('subtitle');
+
+    let registerMode = false;
+    let busy = false;
+
+    // Afisam mesajele pentru utilizator.
+    function showMessage(text, isError = false) {
+
+      message.className = isError
+              ? 'notice error'
+              : 'notice';
+
+      message.textContent = text;
+    }
+
+    // Ascundem mesajele.
+    function clearMessage() {
+
+      message.className = 'notice hide';
+      message.textContent = '';
+    }
+
+    // Blocam butoanele in timpul cererilor HTTP.
+    function setBusy(value) {
+
+      busy = value;
+
+      loginButton.disabled = value;
+      registerButton.disabled = value;
+      switchButton.disabled = value;
+    }
+
+    // Schimbam formularul afisat.
+    function setMode(isRegister) {
+
+      registerMode = isRegister;
+
+      loginForm.hidden = isRegister;
+      registerForm.hidden = !isRegister;
+
+      loginForm.classList.toggle(
+              'hide',
+              isRegister
+      );
+
+      registerForm.classList.toggle(
+              'hide',
+              !isRegister
+      );
+
+      if (isRegister) {
+
+        subtitle.textContent =
+                'Creează contul tău de client';
+
+        switchText.textContent =
+                'Ai deja un cont?';
+
+        switchButton.textContent =
+                'Înapoi la autentificare';
+
+        document.getElementById('password').value = '';
+
+      } else {
+
+        subtitle.textContent =
+                'Bine ai venit la Hotel Demo · ★★★★☆';
+
+        switchText.textContent =
+                'Nu ai încă un cont de client?';
+
+        switchButton.textContent =
+                'Creează un cont de client';
+
+        document.getElementById('registerPassword').value = '';
+        document.getElementById('confirmPassword').value = '';
+      }
+
+      clearMessage();
+    }
+
+    // Schimbarea intre autentificare si inregistrare.
+    switchButton.addEventListener('click', () => {
+
+      if (busy) {
+        return;
+      }
+
+      setMode(!registerMode);
+    });
+
+    // Obtinem tokenul CSRF de la backend.
+    async function getCsrfToken() {
+
+      const response = await fetch(
+              API + '/csrf',
+              {
+                credentials: 'same-origin',
+                cache: 'no-store'
+              }
+      );
+
+      if (!response.ok) {
+
+        throw new Error(
+                'Nu s-a putut obține tokenul CSRF.'
+        );
+      }
+
+      const csrf = await response.json();
+
+      if (!csrf.token) {
+
+        throw new Error(
+                'Tokenul CSRF este invalid.'
+        );
+      }
+
+      return csrf;
+    }
+
+    // Executam cereri POST protejate prin CSRF.
+    async function postRequest(endpoint, payload) {
+
+      const csrf = await getCsrfToken();
+
+      const response = await fetch(
+              API + endpoint,
+              {
+                method: 'POST',
+
+                credentials: 'same-origin',
+
+                headers: {
+                  'Content-Type': 'application/json',
+
+                  [csrf.headerName || 'X-CSRF-TOKEN']:
+                  csrf.token
+                },
+
+                body: JSON.stringify(payload)
+              }
+      );
+
+      const result = await response.json()
+              .catch(() => ({}));
+
+      if (!response.ok) {
+
+        throw new Error(
+                result.message ||
+                result.detail ||
+                'Cererea a eșuat (HTTP ' +
+                response.status + ').'
+        );
+      }
+
+      return result;
+    }
+
+    // Obtinem datele utilizatorului autentificat.
+    async function getCurrentUser() {
+
+      const response = await fetch(
+              API + '/me',
+              {
+                credentials: 'same-origin',
+                cache: 'no-store'
+              }
+      );
+
+      if (!response.ok) {
+
+        throw new Error(
+                'Sesiunea nu a putut fi verificată.'
+        );
+      }
+
+      return await response.json();
+    }
+
+    // ==========================================
+    // AUTENTIFICARE
+    // ==========================================
+
+    loginForm.addEventListener(
+            'submit',
+            async event => {
+
+              event.preventDefault();
+
+              if (busy) {
+                return;
+              }
+
+              setBusy(true);
+
+              showMessage(
+                      'Se verifică autentificarea...'
+              );
+
+              try {
+
+                const username = document
+                        .getElementById('username')
+                        .value.trim();
+
+                const password = document
+                        .getElementById('password')
+                        .value;
+
+                // Autentificam utilizatorul.
+                await postRequest('/login', {
+                  username: username,
+                  password: password
+                });
+
+                // Obtinem rolul real din backend.
+                const user = await getCurrentUser();
+
+                // Redirectionam clientul.
+                if (user.role === 'GUEST') {
+
+                  window.location.replace('/guest.html');
+
+                } else if (
+
+                        user.role === 'ADMIN' ||
+                        user.role === 'RECEPTIONIST' ||
+                        user.role === 'STAFF'
+
+                ) {
+
+                  // Redirectionam personalul hotelului.
+                  window.location.replace('/dashboard.html');
+
+                } else {
+
+                  throw new Error(
+                          'Rolul utilizatorului este necunoscut.'
+                  );
+                }
+
+              } catch (error) {
+
+                showMessage(
+                        error.message ||
+                        'Autentificarea a eșuat.',
+                        true
+                );
+
+              } finally {
+
+                setBusy(false);
+              }
+            });
+
+    // ==========================================
+    // INREGISTRARE CLIENT
+    // ==========================================
+
+    registerForm.addEventListener(
+            'submit',
+            async event => {
+
+              event.preventDefault();
+
+              if (busy) {
+                return;
+              }
+
+              const firstName = document
+                      .getElementById('firstName')
+                      .value.trim();
+
+              const lastName = document
+                      .getElementById('lastName')
+                      .value.trim();
+
+              const email = document
+                      .getElementById('email')
+                      .value.trim();
+
+              const phone = document
+                      .getElementById('phone')
+                      .value.trim();
+
+              const username = document
+                      .getElementById('registerUsername')
+                      .value.trim();
+
+              const password = document
+                      .getElementById('registerPassword')
+                      .value;
+
+              const confirmPassword = document
+                      .getElementById('confirmPassword')
+                      .value;
+
+              // Verificam daca parolele coincid.
+              if (password !== confirmPassword) {
+
+                showMessage(
+                        'Parolele introduse nu coincid.',
+                        true
+                );
+
+                return;
+              }
+
+              // Verificam limita BCrypt.
+              if (
+                      password.length < 8 ||
+                      new TextEncoder()
+                              .encode(password).length > 72
+              ) {
+
+                showMessage(
+                        'Parola trebuie să aibă minimum 8 caractere și maximum 72 bytes.',
+                        true
+                );
+
+                return;
+              }
+
+              setBusy(true);
+
+              showMessage(
+                      'Se creează contul de client...'
+              );
+
+              try {
+
+                // Trimitem datele catre GuestAuthController.
+                const result = await postRequest(
+                        '/register',
+                        {
+                          firstName: firstName,
+                          lastName: lastName,
+                          email: email,
+                          phone: phone,
+                          username: username,
+                          password: password
+                        }
+                );
+
+                if (result.role !== 'GUEST') {
+
+                  throw new Error(
+                          'Contul creat are un rol invalid.'
+                  );
+                }
+
+                // Golim formularul de inregistrare.
+                registerForm.reset();
+
+                // Revenim la autentificare.
+                setMode(false);
+
+                // Completam automat username-ul.
+                document.getElementById('username').value =
+                        username;
+
+                document.getElementById('password').value =
+                        '';
+
+                showMessage(
+                        'Contul a fost creat cu succes! Te poți autentifica acum.'
+                );
+
+                document.getElementById('password').focus();
+
+              } catch (error) {
+
+                showMessage(
+                        error.message ||
+                        'Înregistrarea a eșuat.',
+                        true
+                );
+
+              } finally {
+
+                setBusy(false);
+              }
+            });
+
+  })();
+
+</script>
+
+</body>
+</html>

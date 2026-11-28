@@ -1,0 +1,85 @@
+# ==========================================
+# SCD - Hotel Staff and Guests
+# ==========================================
+
+# IntelliJ IDEA
+.idea/
+*.iml
+*.iws
+*.ipr
+
+# Alte editoare si IDE-uri
+.vscode/
+.classpath
+.project
+.settings/
+
+# Java si Maven
+target/
+*.class
+
+# Android si Gradle
+.gradle/
+build/
+.kotlin/
+local.properties
+*.apk
+*.aab
+*.jks
+*.keystore
+keystore.properties
+key.properties
+
+# Node.js si frontend
+node_modules/
+.pnpm-store/
+dist/
+.vite/
+.next/
+coverage/
+.angular/
+
+# Directoare temporare
+/output/
+/tmp/
+/.postman/
+*.log
+*.tmp
+*.bak
+
+# Backup-uri existente ale proiectului
+**/frontend-backup-*/
+**/frontend_backup_*/
+**/frontend_children_backup_*/
+**/frontend_pricing_backup_*/
+**/participant_classification_backup_*/
+**/reservation_pricing_backup_*/
+
+# Configuratii sensibile
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+secrets.properties
+secrets.json
+credentials.json
+application-local.properties
+application-local.yml
+application-local.yaml
+application-secrets.properties
+application-secrets.yml
+application-secrets.yaml
+
+# Exporturi si backup-uri ale bazelor de date
+*.dump
+*.sql.gz
+*.sql.zip
+**/database-backup/
+**/database-backups/
+
+# Fisiere generate de sistemul de operare
+.DS_Store
+Thumbs.db
+Desktop.ini
