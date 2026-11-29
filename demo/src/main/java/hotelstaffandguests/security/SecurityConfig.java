@@ -144,12 +144,72 @@ public class SecurityConfig {
                                 // ==============================
 
                                 .requestMatchers(
+    HttpMethod.GET,
+    "/api/v1/guest/parking"
+).hasRole("GUEST")
+
+.requestMatchers(
+    HttpMethod.POST,
+    "/api/v1/guest/parking",
+    "/api/v1/guest/parking/*/cancel"
+).hasRole("GUEST")
+
+.requestMatchers(
+    HttpMethod.GET,
+    "/api/v1/guest/restaurant"
+).hasRole("GUEST")
+
+.requestMatchers(
+    HttpMethod.POST,
+    "/api/v1/guest/restaurant/orders"
+).hasRole("GUEST")
+
+.requestMatchers(
+    HttpMethod.GET,
+    "/api/v1/guest/hotel",
+    "/api/v1/guest/reviews"
+).hasRole("GUEST")
+
+.requestMatchers(
+    HttpMethod.POST,
+    "/api/v1/guest/reviews"
+).hasRole("GUEST")
+
+.requestMatchers(
+    HttpMethod.POST,
+    "/api/v1/guest/concierge"
+).hasRole("GUEST")
+
+.requestMatchers(
+    HttpMethod.GET,
+    "/api/v1/guest-activity"
+).hasAnyRole("ADMIN","RECEPTIONIST")
+
+.requestMatchers(
                                         HttpMethod.GET,
                                         "/api/v1/guest/reservations",
                                         "/api/v1/guest/reservations/*"
                                 ).hasRole("GUEST")
 
-                                .requestMatchers(
+
+.requestMatchers(
+    HttpMethod.POST,
+    "/api/v1/guest/reservations",
+    "/api/v1/guest/reservations/*/cancel"
+).hasRole("GUEST")
+
+
+.requestMatchers(
+    HttpMethod.GET,
+    "/api/v1/guest/services"
+).hasRole("GUEST")
+
+.requestMatchers(
+    HttpMethod.POST,
+    "/api/v1/guest/services"
+).hasRole("GUEST")
+
+.requestMatchers(
                                         "/api/v1/guest/reservations",
                                         "/api/v1/guest/reservations/**"
                                 ).denyAll()

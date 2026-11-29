@@ -475,6 +475,15 @@ public class TaskService {
 
         Task task = taskOptional.get();
 
+        if (task.getCreatedBy() != null
+                && task.getCreatedBy().getGuest() != null) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Solicitarile clientilor nu pot fi editate sau sterse."
+            );
+        }
+
+
         // Verificam versiunea pentru a evita suprascrierea.
         if (!task.getVersion().equals(
                 request.getExpectedVersion())) {
@@ -612,6 +621,15 @@ public class TaskService {
         }
 
         Task task = taskOptional.get();
+
+        if (task.getCreatedBy() != null
+                && task.getCreatedBy().getGuest() != null) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Solicitarile clientilor nu pot fi editate sau sterse."
+            );
+        }
+
 
         // Verificam daca sarcina poate fi stearsa.
         if (task.getStatus() != Task.Status.OPEN

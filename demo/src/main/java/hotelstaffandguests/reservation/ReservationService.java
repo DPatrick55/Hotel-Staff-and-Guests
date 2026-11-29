@@ -955,6 +955,13 @@ public class ReservationService {
                 reservationRepository.saveAndFlush(reservation);
 
 // 8. Generam notificari pentru anularea rezervarii.
+        entityManager.createNativeQuery(
+    "UPDATE parking_bookings SET status='CANCELLED', " +
+    "closed_at=CURRENT_TIMESTAMP " +
+    "WHERE reservation_id=:id AND status='ACTIVE'")
+    .setParameter("id", reservation.getId())
+    .executeUpdate();
+
         notifyReservationChanged(savedReservation);
 
         return savedReservation;
@@ -1204,6 +1211,28 @@ public class ReservationService {
         UserAccount currentAccount = accounts.get(0);
 
         // 7. Actualizam rezervarea.
+        Long pendingGuestRequests = entityManager.createQuery(
+                "SELECT COUNT(t) FROM Task t " +
+                "WHERE t.createdBy.guest.id = :guestId " +
+                "AND t.room.id = :roomId " +
+                "AND t.status IN :statuses",
+                Long.class)
+                .setParameter("guestId",
+                        reservation.getPrimaryGuest().getId())
+                .setParameter("roomId",
+                        reservation.getRoom().getId())
+                .setParameter("statuses", java.util.List.of(
+                        Task.Status.OPEN,
+                        Task.Status.IN_PROGRESS))
+                .getSingleResult();
+
+        if (pendingGuestRequests > 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Finalizati sau anulati solicitarile clientului inainte de check-out."
+            );
+        }
+
         reservation.setStatus(Reservation.Status.CHECKED_OUT);
         reservation.setCheckedOutAt(now);
 
@@ -1278,6 +1307,13 @@ public class ReservationService {
         }
 
 // 14. Generam notificarile pentru check-out.
+        entityManager.createNativeQuery(
+    "UPDATE parking_bookings SET status='RELEASED', " +
+    "closed_at=CURRENT_TIMESTAMP " +
+    "WHERE reservation_id=:id AND status='ACTIVE'")
+    .setParameter("id", reservation.getId())
+    .executeUpdate();
+
         notifyReservationChanged(reservation);
         return reservation;
 
@@ -1599,6 +1635,18 @@ public class ReservationService {
         entityManager.flush();
 
 // 15. Identificam administratorii si receptionerii activi.
+        entityManager.createNativeQuery(
+    "UPDATE parking_bookings SET status='CANCELLED', " +
+    "closed_at=CURRENT_TIMESTAMP " +
+    "WHERE reservation_id=:id AND status='ACTIVE' " +
+    "AND (guest_id<>:guestId OR start_date<:startDate " +
+    "OR end_date>:endDate)")
+    .setParameter("id", reservation.getId())
+    .setParameter("guestId", reservation.getPrimaryGuest().getId())
+    .setParameter("startDate", reservation.getCheckIn())
+    .setParameter("endDate", reservation.getCheckOut())
+    .executeUpdate();
+
         List<?> recipientIds = entityManager.createNativeQuery(
                 "SELECT ua.id FROM user_accounts ua " +
                         "JOIN employees e ON e.id = ua.employee_id " +

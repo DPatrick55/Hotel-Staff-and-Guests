@@ -96,6 +96,17 @@ public class AiSuggestionConfirmationService {
                         )
                 );
 
+        // Numai solicitantul initial sau ADMIN poate confirma.
+        if (account.getRole() != UserAccount.Role.ADMIN
+                && !account.getId().equals(
+                        interaction.getRequestedBy().getId())) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Nu aveti permisiunea de a confirma aceasta sugestie."
+            );
+        }
+
         // 6. Blocam si verificam camera asociata.
         Room room = roomRepository
                 .findByIdForUpdate(

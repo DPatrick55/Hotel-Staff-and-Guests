@@ -92,42 +92,207 @@
         </template>
 
         <!-- v8: PORTAL CLIENTI - previzualizare autentificata, fara operatii de scriere -->
-        <section v-if="view==='guestPreview' && canWrite" class="gp" aria-label="Previzualizare portal clienți">
-          <div class="gp-banner"><div><span class="gp-kicker">EXPERIENȚA OASPEȚILOR · V8</span><h2>Portal clienți</h2><p>Explorează viitoarea interfață a clientului.</p></div><span class="gp-badge">PREVIZUALIZARE INTERNĂ</span></div>
-          <div class="gp-note" role="note"><strong>Mod demonstrativ.</strong> Contul GUEST nu este implementat încă. Datele hotelului, tipurile de camere și disponibilitatea sunt conectate la API-ul existent. Tarifele propuse, stelele, parcarea, meniul, recenziile și facilitățile sunt exemple. Nicio rezervare, plată sau comandă nu este trimisă.</div>
-          <nav class="gp-tabs" aria-label="Secțiuni portal clienți"><button v-for="t in gpTabs" :key="t[0]" type="button" class="gp-tab" :class="{selected:gpTab===t[0]}" :aria-pressed="gpTab===t[0]" @click="gpTab=t[0]">{{t[1]}}</button></nav>
-          <template v-if="gpTab==='overview'">
-            <div class="gp-hero"><div><span class="gp-kicker">BINE AI VENIT</span><h3>{{gpHotel?.name||'Hotel Staff & Guests'}}</h3><div class="gp-stars" aria-label="4 stele din 5">&#9733;&#9733;&#9733;&#9733;&#9734; <small>Hotel de 4 stele</small></div><p>{{gpHotel?.address||'Adresă indisponibilă'}}</p><p v-if="gpHotel?.phone">Telefon: {{gpHotel.phone}}</p><div class="gp-actions"><button class="btn" @click="gpTab='stay'">Explorează cazarea</button><button class="btn light" :disabled="gpCatalogBusy" @click="gpLoadCatalog">Actualizează catalogul</button></div></div><div class="gp-hero-art"><svg viewBox="0 0 360 220" role="img" aria-label="Ilustrație hotel"><rect x="26" y="58" width="308" height="148" rx="8" fill="#d5b68c"/><rect x="100" y="22" width="160" height="184" rx="6" fill="#f2e7d8"/><rect x="142" y="132" width="76" height="74" rx="5" fill="#43677c"/><g fill="#526f82"><rect x="119" y="42" width="31" height="31" rx="3"/><rect x="164" y="42" width="31" height="31" rx="3"/><rect x="209" y="42" width="31" height="31" rx="3"/><rect x="119" y="88" width="31" height="31" rx="3"/><rect x="164" y="88" width="31" height="31" rx="3"/><rect x="209" y="88" width="31" height="31" rx="3"/><rect x="40" y="82" width="37" height="36" rx="3"/><rect x="40" y="137" width="37" height="36" rx="3"/><rect x="283" y="82" width="37" height="36" rx="3"/><rect x="283" y="137" width="37" height="36" rx="3"/></g><path d="M0 206H360" stroke="#e8d9c0" stroke-width="8"/><text x="180" y="18" text-anchor="middle" fill="#e9d4b0" font-size="13" letter-spacing="3">HOTEL</text></svg><small>Ilustrație de concept</small></div></div>
-            <p v-if="gpCatalogBusy" class="gp-muted" role="status">Se încarcă informațiile din backend...</p><div v-for="e in gpCatalogErrors" :key="e" class="notice error" role="alert">{{e}}</div>
-            <div class="gp-section-head"><div><h3>Galerie de inspirație</h3><p>Fotografii din alte hoteluri, nu fotografii ale Hotel Demo.</p></div></div>
-            <div class="gp-grid gp-three"><article class="gp-card gp-photo" v-for="(photo,i) in gpPhotos" :key="photo.name"><div class="gp-image"><img v-if="gpLoadPhotos&&!gpPhotoErrors[i]" :src="photo.url" :alt="photo.name+' – fotografie de referință'" referrerpolicy="no-referrer" @error="gpPhotoErrors[i]=true"><svg v-else viewBox="0 0 300 170" role="img" :aria-label="photo.kind==='room'?'Ilustrație cameră':'Ilustrație restaurant'"><rect width="300" height="170" fill="#e8d8c6"/><path d="M0 112H300V170H0Z" fill="#bca58b"/><rect x="190" y="15" width="85" height="90" rx="4" fill="#94bbc6"/><path d="M232 15V105M190 60H275" stroke="#f5f0e9" stroke-width="5"/><g v-if="photo.kind==='room'"><rect x="48" y="48" width="145" height="78" rx="10" fill="#586a70"/><rect x="30" y="83" width="184" height="69" rx="9" fill="#f7f3ed"/><rect x="45" y="86" width="66" height="24" rx="7" fill="#fff"/><rect x="118" y="86" width="66" height="24" rx="7" fill="#fff"/><rect x="30" y="112" width="184" height="40" rx="5" fill="#8a9d8c"/><rect x="224" y="108" width="38" height="35" fill="#815e46"/></g><g v-else><ellipse cx="145" cy="110" rx="93" ry="31" fill="#f6f1e7"/><path d="M78 129L70 159M210 129L218 159" stroke="#6b523d" stroke-width="7"/><ellipse cx="117" cy="104" rx="27" ry="15" fill="#fff"/><ellipse cx="173" cy="104" rx="27" ry="15" fill="#fff"/><path d="M150 0V42" stroke="#6b523d" stroke-width="4"/><path d="M121 42H179L166 65H134Z" fill="#a98148"/></g></svg></div><div class="gp-pad"><h4>{{photo.name}}</h4><p v-if="gpLoadPhotos&&gpPhotoErrors[i]">Fotografia nu este disponibilă; se afișează ilustrația.</p><small>{{photo.credit}} · <a :href="photo.source" target="_blank" rel="noopener noreferrer">Sursă</a> · <a :href="photo.license" target="_blank" rel="noopener noreferrer">Licență</a></small></div></article></div>
-            <div class="gp-section-head"><div><h3>Tipuri de camere</h3><p>Catalog real din Spring Boot. Tarifele sunt cele configurate acum, nu tarifele propuse în simulator.</p></div></div><div v-if="!gpTypes.length&&!gpCatalogBusy" class="gp-card gp-pad">Nu sunt disponibile tipuri de camere.</div><div class="gp-grid gp-three"><article class="gp-card gp-pad" v-for="r in gpTypes" :key="r.id"><span class="gp-kicker">TIP #{{r.id}}</span><h4>{{r.name}}</h4><p>Capacitate: {{r.capacity}} persoane</p><strong class="gp-price">{{formatMoney(r.baseRate)}} <small>/ noapte</small></strong></article></div>
-            <div class="gp-section-head"><div><h3>Facilități propuse</h3><p>Exemple, de confirmat și configurat în backend.</p></div></div><div class="gp-grid gp-four"><article class="gp-card gp-pad" v-for="f in gpFacilities" :key="f[0]"><h4>{{f[0]}}</h4><p>{{f[1]}}</p></article></div>
-          </template>
-          <template v-if="gpTab==='stay'">
-            <div class="gp-section-head"><div><h3>Planifică sejurul</h3><p>275 lei pentru 1–3 nopți, 235 lei/noapte de la 4 nopți, aplicat tuturor nopților.</p></div><span class="gp-badge">CALCUL DEMO</span></div>
-            <div class="gp-grid gp-split"><section class="gp-card gp-pad"><h4>Date și oaspeți</h4><div class="form-grid gp-form"><div class="field"><label for="gp-in">Check-in</label><input id="gp-in" type="date" :min="today" v-model="gpStay.checkIn"></div><div class="field"><label for="gp-out">Check-out</label><input id="gp-out" type="date" :min="gpStay.checkIn" v-model="gpStay.checkOut"></div><div class="field"><label for="gp-adults">Adulți</label><select id="gp-adults" v-model.number="gpStay.adults"><option v-for="n in 6" :value="n">{{n}}</option></select></div><div class="field"><label for="gp-children">Copii</label><select id="gp-children" v-model.number="gpStay.children" @change="gpSetChildren"><option v-for="n in [0,1,2,3,4,5]" :value="n">{{n}}</option></select></div><div class="field" v-for="(age,i) in gpStay.ages" :key="i"><label :for="'gp-age-'+i">Vârsta copilului {{i+1}}</label><select :id="'gp-age-'+i" v-model="gpStay.ages[i]"><option value="">Selectează</option><option v-for="n in 18" :value="n-1">{{n-1}} ani</option></select></div></div><div v-if="gpStayError" class="notice error" role="alert">{{gpStayError}}</div><p>Capacitatea include toți adulții și copiii. Supliment copil (ipoteză demo): 0–5 ani gratuit, 6–11 ani 25 lei/noapte, 12–17 ani 37,50 lei/noapte, raportat la 50 lei/noapte. Cazarea este tarifată per cameră.</p><button class="btn" :disabled="!!gpStayError||gpAvailBusy" @click="gpCheckAvailability">{{gpAvailBusy?'Se verifică...':'Verifică disponibilitatea reală'}}</button></section>
-            <section class="gp-card gp-pad"><span class="gp-kicker">ESTIMARE CAZARE</span><h4>{{gpStayError?'Sejur invalid':gpNightCount+' nopți'}}</h4><dl class="gp-lines"><div><dt>Tarif/noapte</dt><dd>{{gpStayError?'—':formatMoney(gpRate)}}</dd></div><div><dt>Cazare</dt><dd>{{formatMoney(gpBaseTotal)}}</dd></div><div><dt>Reducere sejur</dt><dd class="gp-green">− {{formatMoney(gpSavings)}}</dd></div><div><dt>Suplimente copii (demo)</dt><dd>{{formatMoney(gpChildTotal)}}</dd></div></dl><div class="gp-total"><span>Total estimat</span><strong>{{gpStayError?'—':formatMoney(gpBaseTotal+gpChildTotal)}}</strong></div><p v-if="!gpStayError&&gpNightCount>=4" class="gp-green">Reducere aplicată tuturor nopților.</p><p>Acest calculator nu schimbă tariful salvat în backend.</p></section></div>
-            <div v-if="gpAvailError" class="notice error" role="alert">{{gpAvailError}}</div><section v-if="gpShownAvailability" class="gp-card gp-pad gp-availability"><span class="gp-kicker">DATE REALE · REST API</span><h4>Camere raportate disponibile ({{gpAvail.length}})</h4><p>Tariful de mai jos este cel calculat de backend; poate diferi de simulator. Disponibilitatea nu este garantată până la confirmarea rezervării în modulul existent.</p><p v-if="!gpAvail.length">Nu sunt camere disponibile pentru criteriile selectate.</p><div v-for="r in gpAvail" :key="r.roomId" class="gp-result"><div><strong>Camera {{r.number||('#'+r.roomId)}}</strong><span>{{r.roomTypeName}}</span></div><div><strong>{{formatMoney(r.totalAmount)}}</strong><span>{{formatMoney(r.nightlyRate)}} / noapte</span></div></div><button class="btn secondary" @click="navigate('reservations')">Deschide modulul Rezervări</button></section>
-          </template>
-          <template v-if="gpTab==='parking'">
-            <div class="gp-section-head"><div><h3>Parcare hotel</h3><p>Simulare: 20 de locuri, 25 lei/noapte, fără inventar real.</p></div><span class="gp-badge">DEMO</span></div><div class="gp-grid gp-split"><section class="gp-card gp-pad"><div class="gp-key"><span><i class="gp-dot free"></i>Liber</span><span><i class="gp-dot taken"></i>Ocupat (simulat)</span><span><i class="gp-dot chosen"></i>Selectat</span></div><div class="gp-lot"><template v-for="(row,i) in [gpSpots.slice(0,10),gpSpots.slice(10)]" :key="i"><div v-if="i===1" class="gp-drive">← Cale de acces →</div><div class="gp-parking-grid"><button v-for="s in row" :key="s.id" class="gp-spot" :class="{taken:s.occupied,chosen:gpParking===s.code}" :disabled="s.occupied" :aria-pressed="gpParking===s.code" :aria-label="s.code+' '+s.kind+(s.occupied?' ocupat':' liber')" @click="gpChooseSpot(s)"><strong>{{s.code}}</strong><small>{{s.kind}}</small></button></div></template></div></section><section class="gp-card gp-pad"><h4>Parcarea ta</h4><dl class="gp-lines"><div><dt>Locuri libere simulate</dt><dd>{{gpSpots.filter(s=>!s.occupied).length}} / 20</dd></div><div><dt>Loc ales</dt><dd>{{gpParking||'Neselectat'}}</dd></div><div><dt>Tarif propus</dt><dd>25 lei / noapte</dd></div><div><dt>Durata</dt><dd>{{gpStayError?'Sejur invalid':gpNightCount+' nopți'}}</dd></div></dl><div class="gp-total"><span>Total parcare</span><strong>{{formatMoney(gpParkingTotal)}}</strong></div><p>Locul este selectat doar în această previzualizare. Nu este blocat în baza de date.</p><div class="gp-actions"><button class="btn light" :disabled="!gpParking" @click="gpParking=null">Renunță la loc</button><button class="btn secondary" @click="gpTab='stay'">Modifică sejurul</button></div></section></div>
-          </template>
-          <template v-if="gpTab==='dining'">
-            <div class="gp-section-head"><div><h3>Restaurant și room service</h3><p>Meniu demonstrativ. Prețurile, alergenii și programul trebuie validați de bucătărie.</p></div><span class="gp-badge">DEMO</span></div><nav class="gp-tabs" aria-label="Categorii meniu"><button class="gp-tab" v-for="c in gpCategories" :key="c" :class="{selected:c===gpCategory}" :aria-pressed="c===gpCategory" @click="gpCategory=c">{{c}}</button></nav><div class="gp-grid gp-split"><div class="gp-grid gp-menu"><article class="gp-card gp-pad" v-for="d in gpFilteredDishes" :key="d.id"><span class="gp-kicker">{{d.category}}</span><h4>{{d.name}}</h4><p>{{d.desc}}</p><small>Alergeni (exemplu): {{d.allergens}}</small><div class="gp-menu-actions"><strong class="gp-price">{{formatMoney(d.price)}}</strong><div class="gp-qty"><button class="btn light small" :aria-label="'Scade '+d.name" :disabled="!gpCart[d.id]" @click="gpChangeQty(d.id,-1)">−</button><span>{{gpCart[d.id]||0}}</span><button class="btn secondary small" :aria-label="'Adaugă '+d.name" :disabled="(gpCart[d.id]||0)>=10" @click="gpChangeQty(d.id,1)">+</button></div></div></article></div><section class="gp-card gp-pad"><h4>Coș demonstrativ</h4><div class="field"><label for="gp-delivery">Servire</label><select id="gp-delivery" v-model="gpDelivery"><option value="room">Livrare în cameră</option><option value="table">La restaurant</option></select></div><p v-if="!gpCartLines.length">Coșul este gol.</p><dl v-else class="gp-lines"><div v-for="d in gpCartLines" :key="d.id"><dt>{{d.qty}} × {{d.name}}</dt><dd>{{formatMoney(d.total)}}</dd></div></dl><div class="gp-total"><span>Total meniu</span><strong>{{formatMoney(gpFoodTotal)}}</strong></div><p>Comanda nu este trimisă către bucătărie și nu este facturată.</p><div class="gp-actions"><button class="btn light" :disabled="!gpCartLines.length" @click="gpCart={}">Golește coșul</button><button class="btn" :disabled="!gpCartLines.length" @click="gpSimulateOrder">Simulează comanda</button><button class="btn secondary" @click="gpTab='summary'">Vezi rezumatul</button></div></section></div>
-          </template>
-          <template v-if="gpTab==='kitchen'">
-            <div class="gp-section-head"><div><h3>Panou bucătărie</h3><p>Simulare locală a fluxului comandă → preparare → servire. Nu există notificări sau personal de bucătărie conectat încă.</p></div><span class="gp-badge">DEMO</span></div>
-            <div class="gp-grid gp-four"><article class="gp-card gp-pad" v-for="s in ['NEW','PREPARING','READY','DELIVERED']" :key="s"><span class="gp-kicker">{{gpOrderLabel(s)}}</span><strong class="gp-price">{{gpOrders.filter(o=>o.status===s).length}}</strong></article></div>
-            <div class="gp-section-head"><h3>Comenzi simulate</h3><button class="btn secondary" @click="gpTab='dining'">Înapoi la meniu</button></div><div v-if="!gpOrders.length" class="gp-card gp-pad"><p>Nu există comenzi simulate. Adaugă produse în Restaurant și apasă „Simulează comanda”.</p></div>
-            <div class="gp-grid gp-split"><article class="gp-card gp-pad" v-for="o in gpOrders" :key="o.id"><div class="gp-banner"><h4>Comandă demo #{{o.id}}</h4><span class="gp-badge">{{gpOrderLabel(o.status)}}</span></div><p>{{o.delivery==='room'?'Livrare în cameră':'La restaurant'}}</p><dl class="gp-lines"><div v-for="d in o.lines" :key="d.id"><dt>{{d.qty}} × {{d.name}}</dt><dd>{{formatMoney(d.total)}}</dd></div></dl><div class="gp-total"><span>Valoare</span><strong>{{formatMoney(o.total)}}</strong></div><div class="gp-actions"><button v-if="['NEW','PREPARING','READY'].includes(o.status)" class="btn" @click="gpAdvanceOrder(o.id)">{{o.status==='NEW'?'Începe prepararea':o.status==='PREPARING'?'Marchează pregătită':'Marchează servită'}}</button><button v-if="o.status==='NEW'" class="btn light" @click="gpCancelOrder(o.id)">Anulează simularea</button></div></article></div>
-          </template>
-          <template v-if="gpTab==='explore'">
-            <div class="gp-section-head"><div><h3>Descoperă zona</h3><p>Exemple pentru Oradea; hotelul demonstrativ nu are o adresă geocodificată. Nu afișăm distanțe inventate.</p></div></div><div class="gp-grid gp-three"><article class="gp-card gp-pad" v-for="place in gpPlaces" :key="place[0]"><span class="gp-kicker">{{place[1]}}</span><h4>{{place[0]}}</h4><a :href="gpMapLink(place[0])" target="_blank" rel="noopener noreferrer">Vezi pe hartă ↗</a></article></div><div class="gp-section-head"><div><h3>Recenzii ale oaspeților</h3><p>Exemple fictive pentru design. Nu sunt evaluări reale sau verificate.</p></div></div><div class="gp-grid gp-split"><article class="gp-card gp-pad"><span class="gp-stars">★★★★★</span><h4>Sejur plăcut</h4><p>Camera a fost confortabilă, iar personalul atent.</p><small>Recenzie fictivă · exemplu pozitiv</small></article><article class="gp-card gp-pad"><span class="gp-stars">★★★☆☆</span><h4>Locație bună, parcare limitată</h4><p>Am aprecia mai multe locuri de parcare și un program extins al restaurantului.</p><small>Recenzie fictivă · exemplu de feedback</small></article></div>
-          </template>
-          <template v-if="gpTab==='summary'">
-            <div class="gp-section-head"><div><h3>Rezumatul sejurului</h3><p>Costuri și servicii într-un singur loc.</p></div><span class="gp-badge">NU ESTE FACTURĂ</span></div><div class="gp-grid gp-split"><section class="gp-card gp-pad"><h4>Servicii suplimentare de interes</h4><p>Selecții locale, fără solicitare trimisă sau tarif inclus.</p><label class="gp-service" v-for="s in ['Mic dejun inclus','Check-in online','Late check-out','SPA','Transfer aeroport','Pat suplimentar','Solicitare către recepție']" :key="s"><input type="checkbox" v-model="gpServices" :value="s">{{s}}</label><div class="gp-actions"><button class="btn secondary" @click="gpTab='stay'">Editează sejurul</button><button class="btn light" @click="gpReset">Resetează simularea</button></div></section><section class="gp-card gp-pad"><h4>Costuri estimate · RON</h4><p>{{formatStayDate(gpStay.checkIn)}} – {{formatStayDate(gpStay.checkOut)}}</p><p v-if="gpStayError" class="notice error" role="alert">{{gpStayError}}</p><dl class="gp-lines"><div><dt>Cazare (după reducere)</dt><dd>{{formatMoney(gpBaseTotal)}}</dd></div><div><dt>Suplimente copii</dt><dd>{{formatMoney(gpChildTotal)}}</dd></div><div><dt>Parcare {{gpParking||''}}</dt><dd>{{formatMoney(gpParkingTotal)}}</dd></div><div><dt>Restaurant (coș curent)</dt><dd>{{formatMoney(gpFoodTotal)}}</dd></div><div><dt>Comenzi simulate active/servite</dt><dd>{{formatMoney(gpOrderedTotal)}}</dd></div><div v-if="gpServices.length"><dt>Servicii selectate</dt><dd>{{gpServices.join(', ')}} · tarif necunoscut</dd></div></dl><div class="gp-total"><span>Total demonstrativ</span><strong>{{gpStayError?'—':formatMoney(gpTotal)}}</strong></div><p>Nu este ofertă fermă, factură sau confirmare. Nu se colectează date personale ori date de card. Rezervările reale se gestionează prin modulul existent.</p><button class="btn" @click="navigate('reservations')">Mergi la rezervările reale</button></section></div>
-          </template>
+        <section v-if="view==='guestPreview' && canWrite"
+                 class="gp" aria-label="Activitatea clientilor">
+
+            <div class="gp-banner">
+                <div>
+                    <span class="gp-kicker">HOTEL STAFF AND GUESTS</span>
+                    <h2>Activitatea clientilor</h2>
+                    <p>Solicitari si rezervari reale din portal.</p>
+                </div>
+
+                <button class="btn"
+                        @click="gpLoadCatalog()"
+                        :disabled="guestActivityLoading">
+                    Actualizeaza
+                </button>
+            </div>
+
+            <p v-if="guestActivityLoading">Se incarca...</p>
+
+            <div v-if="guestActivityError"
+                 class="notice error" role="alert">
+                {{guestActivityError}}
+            </div>
+
+            <template v-if="guestActivity">
+
+                <nav class="gp-tabs">
+                    <button v-for="tab in [
+                        {id:'requests',label:'Solicitari'},
+                        {id:'orders',label:'Restaurant'},
+                        {id:'parking',label:'Parcare'},
+                        {id:'reviews',label:'Recenzii'}
+                    ]"
+                        :key="tab.id"
+                        class="gp-tab"
+                        :class="{selected:guestActivityTab===tab.id}"
+                        @click="guestActivityTab=tab.id">
+
+                        {{tab.label}}
+
+                    </button>
+                </nav>
+
+                <template v-if="guestActivityTab==='requests'">
+
+                    <div class="gp-section-head">
+                        <h3>Solicitari hoteliere</h3>
+
+                        <button class="btn"
+                                @click="navigate('tasks')">
+                            Gestioneaza sarcinile
+                        </button>
+                    </div>
+
+                    <p v-if="!guestActivity.requests.length">
+                        Nu exista solicitari.
+                    </p>
+
+                    <div class="gp-grid gp-split">
+
+                        <article v-for="r in guestActivity.requests"
+                                 :key="r.id" class="gp-card gp-pad">
+
+                            <h3>#{{r.id}} - {{r.title}}</h3>
+                            <p>Camera {{r.roomNumber}}</p>
+                            <p style="white-space:pre-wrap">
+                                {{r.description}}
+                            </p>
+
+                            <span class="gp-badge">
+                                {{labelValue(r.status)}}
+                            </span>
+
+                        </article>
+
+                    </div>
+
+                </template>
+
+                <template v-if="guestActivityTab==='orders'">
+
+                    <div class="gp-section-head">
+                        <h3>Comenzi restaurant</h3>
+
+                        <button class="btn"
+                                @click="navigate('tasks')">
+                            Gestioneaza comenzile
+                        </button>
+                    </div>
+
+                    <p v-if="!guestActivity.orders.length">
+                        Nu exista comenzi.
+                    </p>
+
+                    <div class="gp-grid gp-split">
+
+                        <article v-for="o in guestActivity.orders"
+                                 :key="o.id" class="gp-card gp-pad">
+
+                            <h3>Comanda #{{o.id}}</h3>
+                            <p>Sarcina #{{o.taskId}}</p>
+                            <p>Camera {{o.roomNumber}}</p>
+
+                            <p style="white-space:pre-wrap">
+                                {{o.description}}
+                            </p>
+
+                            <strong class="gp-price">
+                                {{guestActivityMoney(o.totalAmount)}}
+                            </strong>
+
+                            <p>
+                                <span class="gp-badge">
+                                    {{labelValue(o.status)}}
+                                </span>
+                            </p>
+
+                        </article>
+
+                    </div>
+
+                </template>
+
+                <template v-if="guestActivityTab==='parking'">
+
+                    <h3>Rezervari de parcare</h3>
+
+                    <p v-if="!guestActivity.parking.length">
+                        Nu exista rezervari.
+                    </p>
+
+                    <div class="gp-grid gp-split">
+
+                        <article v-for="b in guestActivity.parking"
+                                 :key="b.id" class="gp-card gp-pad">
+
+                            <h3>Loc P{{b.spaceNumber}}</h3>
+                            <p>Camera {{b.roomNumber}}</p>
+                            <p>Rezervare #{{b.reservationId}}</p>
+                            <p>{{b.startDate}} - {{b.endDate}}</p>
+
+                            <strong class="gp-price">
+                                {{guestActivityMoney(b.totalAmount)}}
+                            </strong>
+
+                            <p>
+                                <span class="gp-badge">
+                                    {{({
+                                        ACTIVE:'Rezervat',
+                                        CANCELLED:'Anulat',
+                                        RELEASED:'Eliberat'
+                                    })[b.status] || b.status}}
+                                </span>
+                            </p>
+
+                        </article>
+
+                    </div>
+
+                </template>
+
+                <template v-if="guestActivityTab==='reviews'">
+
+                    <h3>Recenziile clientilor</h3>
+
+                    <div class="gp-card gp-pad">
+
+                        <h2>
+                            {{guestActivity.reviewSummary.totalReviews
+                                ? Number(guestActivity.reviewSummary.averageRating).toFixed(1)+' / 5'
+                                : 'Fara evaluari'}}
+                        </h2>
+
+                        <p>
+                            {{guestActivity.reviewSummary.totalReviews}}
+                            recenzii
+                        </p>
+
+                    </div>
+
+                    <div class="gp-grid gp-split">
+
+                        <article v-for="r in guestActivity.reviews"
+                                 :key="r.id" class="gp-card gp-pad">
+
+                            <strong class="gp-stars">
+                                {{r.rating}} / 5
+                            </strong>
+
+                            <p style="white-space:pre-wrap">
+                                {{r.body}}
+                            </p>
+
+                        </article>
+
+                    </div>
+
+                </template>
+
+            </template>
+
         </section>
 
         <!-- AI -->

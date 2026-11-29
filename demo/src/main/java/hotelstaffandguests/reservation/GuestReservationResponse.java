@@ -32,7 +32,9 @@ public record GuestReservationResponse(
 
         Instant checkedOutAt,
 
-        Instant createdAt
+        Instant createdAt,
+
+        Long version
 
 ) {
 }

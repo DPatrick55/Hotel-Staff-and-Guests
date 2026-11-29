@@ -7,3 +7,196 @@
 @media(max-width:370px){.gp-three,.gp-four{grid-template-columns:1fr}.gp-lot{padding:6px}.gp-spot{font-size:11px}.gp-spot small{font-size:8px}}
 /* Prevent the inherited horizontal nav from expanding the viewport in the portal. */
 @media(max-width:760px){.shell:has(.gp){grid-template-columns:minmax(0,1fr)}.shell:has(.gp) .sidebar{min-width:0}.shell:has(.gp) .sidebar nav{min-width:0;max-width:100%;overflow-x:auto}.shell:has(.gp) .topbar{flex-wrap:wrap}.shell:has(.gp) .top-actions{justify-content:flex-start}.gp .gp-total{flex-wrap:wrap}}
+
+
+/* SCD - FINAL UI POLISH */
+
+html {
+    scroll-behavior: smooth;
+}
+
+.shell > *, .main, .panel, .gp-card {
+    min-width: 0;
+}
+
+.btn, .guest-button, .nav-link, .gp-tab {
+    transition: background-color .15s, border-color .15s;
+}
+
+.btn, .guest-button {
+    min-height: 42px;
+}
+
+.panel, .stat {
+    box-shadow: 0 5px 22px #17243a09;
+}
+
+.table-wrap {
+    max-width: 100%;
+    overscroll-behavior-x: contain;
+}
+
+.gp-card p, .notice, .details dd {
+    overflow-wrap: anywhere;
+}
+
+.gp-banner {
+    align-items: center;
+}
+
+.gp-tabs {
+    gap: 8px;
+}
+
+.gp-card .gp-badge {
+    margin-top: 8px;
+}
+
+.guest-page {
+    font-family: Inter, 'Segoe UI', Arial, sans-serif !important;
+}
+
+.guest-page .guest-section {
+    min-width: 0;
+    box-shadow: 0 4px 20px #17243a08;
+}
+
+.guest-page .guest-service {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.guest-page .guest-profile-field {
+    min-width: 0;
+}
+
+.guest-page .guest-section input:not([type=checkbox]):not([type=radio]),
+.guest-page .guest-section select,
+.guest-page .guest-section textarea {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    padding: 11px 12px;
+    min-height: 44px;
+    color: #172c48;
+    background: white;
+    border: 1px solid #dce4ef;
+    border-radius: 9px;
+}
+
+.guest-page .guest-section textarea {
+    resize: vertical;
+}
+
+.guest-page .guest-section h2 {
+    letter-spacing: -.5px;
+}
+
+.guest-page .guest-button {
+    white-space: normal;
+    line-height: 1.4;
+}
+
+.guest-page .guest-button:hover:not(:disabled) {
+    filter: brightness(1.12);
+}
+
+.guest-page .guest-photo {
+    background: white;
+}
+
+.guest-page .guest-service h3 {
+    line-height: 1.4;
+}
+
+@media(max-width:760px) {
+
+    .shell {
+        grid-template-columns: minmax(0,1fr);
+    }
+
+    .sidebar, .sidebar nav {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .topbar {
+        flex-wrap: wrap;
+    }
+
+    .top-actions {
+        justify-content: flex-start;
+    }
+
+    .pager, .notification, .panel-head {
+        flex-wrap: wrap;
+    }
+
+    .toolbar input, .toolbar select {
+        flex: 1 1 160px;
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .details {
+        grid-template-columns: 1fr;
+    }
+
+    .btn, .gp-tab {
+        min-height: 44px;
+    }
+
+    .field input, .field select, .field textarea,
+    .guest-page input, .guest-page select, .guest-page textarea {
+        font-size: 16px;
+    }
+
+    .overlay {
+        padding: 10px;
+    }
+
+    .modal {
+        max-height: 92dvh;
+    }
+
+    .flash {
+        left: 12px;
+        right: 12px;
+        bottom: 12px;
+        max-width: none;
+    }
+
+    .guest-page .guest-container {
+        padding: 14px;
+    }
+
+    .guest-page .guest-welcome,
+    .guest-page .guest-section {
+        padding: 18px;
+    }
+
+    .guest-page .guest-services,
+    .guest-page .guest-profile {
+        grid-template-columns: minmax(0,1fr);
+    }
+
+    .guest-page .guest-navigation button {
+        min-height: 44px;
+        flex: 1 1 125px;
+    }
+
+    .guest-page .guest-photo img {
+        height: 190px;
+    }
+}
+
+@media(prefers-reduced-motion:reduce) {
+    html {
+        scroll-behavior: auto;
+    }
+
+    *, *::before, *::after {
+        transition: none !important;
+        animation: none !important;
+    }
+}

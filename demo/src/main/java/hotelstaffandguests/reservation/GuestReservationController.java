@@ -1,6 +1,10 @@
 package hotelstaffandguests.reservation;
 
 import org.springframework.data.domain.Page;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import java.net.URI;
 import org.springframework.data.web.PagedModel;
 
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -30,6 +34,19 @@ public class GuestReservationController {
     // LISTA REZERVARILOR PERSONALE
     // ==============================
 
+
+    @PostMapping
+    public ResponseEntity<GuestReservationResponse> createBooking(
+            @RequestBody GuestReservationService.BookingRequest request) {
+
+        GuestReservationResponse result =
+                guestReservationService.createBooking(request);
+
+        return ResponseEntity.created(
+                URI.create("/api/v1/guest/reservations/" + result.id())
+        ).body(result);
+    }
+
     @GetMapping
     public PagedModel<GuestReservationResponse> getMyReservations(
 
@@ -52,6 +69,19 @@ public class GuestReservationController {
     // ==============================
     // DETALII REZERVARE PERSONALA
     // ==============================
+
+    public record CancelRequest(Long expectedVersion) {}
+
+    @PostMapping("/{reservationId}/cancel")
+    public GuestReservationResponse cancelBooking(
+            @PathVariable Long reservationId,
+            @RequestBody CancelRequest request) {
+
+        return guestReservationService.cancelBooking(
+                reservationId,
+                request == null ? null : request.expectedVersion()
+        );
+    }
 
     @GetMapping("/{reservationId}")
     public GuestReservationResponse getMyReservation(

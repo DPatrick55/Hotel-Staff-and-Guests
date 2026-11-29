@@ -353,7 +353,7 @@
 
             <div>
 
-                <h1>Hotel Demo</h1>
+                <h1>{{hotelInfo?.name || 'Hotel Demo'}}</h1>
 
                 <div class="guest-stars"
                      aria-label="4 stele din 5">
@@ -429,6 +429,7 @@
                         :key="tab.id"
                         :class="{selected: view === tab.id}"
                         :aria-pressed="view === tab.id"
+                        :disabled="bookingSubmitting"
                         @click="navigate(tab.id)">
 
                     {{ tab.title }}
@@ -443,12 +444,62 @@
 
                 <section class="guest-section">
 
-                    <h2>Descoperă Hotel Demo</h2>
+                    <h2>Descopera {{hotelInfo?.name || "hotelul"}}</h2>
 
-                    <p>
-                        Hotel demonstrativ de 4 stele,
-                        dedicat confortului și ospitalității.
+                    <p>Bine ai venit in portalul hotelului.</p>
+
+
+                    <p v-if="hotelInfoError"
+                       class="guest-message">
+                        {{hotelInfoError}}
                     </p>
+
+                    <div v-if="hotelInfo"
+                         class="guest-profile"
+                         style="margin-bottom:24px">
+
+                        <div class="guest-profile-field">
+                            <span>Hotel</span>
+                            <strong>{{hotelInfo.name}}</strong>
+                        </div>
+
+                        <div class="guest-profile-field">
+                            <span>Adresa</span>
+                            <strong>{{hotelInfo.address}}</strong>
+                        </div>
+
+                        <div class="guest-profile-field">
+                            <span>Telefon receptie</span>
+                            <strong>{{hotelInfo.phone}}</strong>
+                        </div>
+
+                    </div>
+
+                    <h2>Tipuri de camere</h2>
+
+                    <div class="guest-services"
+                         style="margin-bottom:24px">
+
+                        <article v-for="r in hotelRoomTypes"
+                                 :key="r.id" class="guest-service">
+
+                            <h3>{{r.name}}</h3>
+                            <p>Capacitate: {{r.capacity}} persoane</p>
+                            <strong>
+                                Tarif de baza:
+                                {{reservationMoney(r.baseRate)}}
+                            </strong>
+
+                            <p>Tariful final depinde de sejur.</p>
+
+                            <button class="guest-button"
+                                    @click="navigate('booking')">
+                                Verifica disponibilitatea
+                            </button>
+
+                        </article>
+
+                    </div>
 
                     <div class="guest-gallery">
 
@@ -524,10 +575,7 @@
 
                     <h2>Servicii hoteliere</h2>
 
-                    <p>
-                        Funcționalități planificate pentru
-                        portalul clienților.
-                    </p>
+                    <p>Alege unul dintre serviciile disponibile in portal.</p>
 
                     <div class="guest-services">
 
@@ -537,7 +585,12 @@
 
                             <h3>{{ service.name }}</h3>
 
-                            <p>{{ service.description }}</p>
+                            <p>{{service.description}}</p>
+
+<button class="guest-button"
+        @click="navigate(service.view)">
+    Deschide
+</button>
 
                         </article>
 
@@ -613,7 +666,1371 @@
 
             </section>
 
-            <!-- MODULE CARE URMEAZA SA FIE IMPLEMENTATE -->
+
+            <section v-else-if="view === 'reservations'"
+                     class="guest-section">
+
+                <h2>Rezervarile mele</h2>
+
+    <div v-if="reservationNotice"
+         role="status"
+         style="padding:16px;background:#ecfdf5;
+                color:#166534;border-radius:10px">
+        {{reservationNotice}}
+    </div>
+
+    <div v-if="bookingSuccess"
+         role="status"
+         style="background:#ecfdf5;color:#166534;
+                padding:16px;border-radius:10px;margin-bottom:16px">
+
+        {{bookingSuccess}}
+
+        <button class="guest-button"
+                style="margin-left:12px"
+                @click="bookingSuccess=''">
+            Inchide
+        </button>
+
+    </div>
+
+                <p>Consulta rezervarile si istoricul sejururilor tale.</p>
+
+                <button class="guest-button"
+                        :disabled="reservationLoading"
+                        @click="loadMyReservations(reservationPage)">
+                    Actualizeaza
+                </button>
+
+                <p v-if="reservationLoading">
+                    Se incarca rezervarile...
+                </p>
+
+                <div v-if="reservationError"
+                     class="guest-message" role="alert">
+                    {{ reservationError }}
+                </div>
+
+                <template v-if="reservationDetail">
+
+                    <div class="guest-service"
+                         style="margin-top:20px">
+
+                        <h2>Rezervare #{{reservationDetail.id}}</h2>
+
+                        <div class="guest-profile">
+
+                            <div v-for="field in [
+                                ['Hotel', reservationDetail.hotelName],
+                                ['Camera', reservationDetail.roomNumber],
+                                ['Tip camera', reservationDetail.roomType],
+                                ['Sosire', reservationDate(reservationDetail.checkIn)],
+                                ['Plecare', reservationDate(reservationDetail.checkOut)],
+                                ['Oaspeti', reservationDetail.guestCount],
+                                ['Nopti', reservationDetail.nights],
+                                ['Tarif/noapte', reservationMoney(reservationDetail.nightlyRate)],
+                                ['Total', reservationMoney(reservationDetail.totalAmount)],
+                                ['Stare', reservationStatus(reservationDetail.status)]
+                            ]" :key="field[0]"
+                               class="guest-profile-field">
+
+                                <span>{{field[0]}}</span>
+                                <strong>{{field[1]}}</strong>
+
+                            </div>
+
+                        </div>
+
+                        <button class="guest-button"
+                                style="margin-top:20px"
+                                :disabled="reservationCancelling"
+                                @click="reservationDetail=null">
+                            Inapoi la rezervari
+                        </button>
+
+                        <button
+                            v-if="canCancelReservation(reservationDetail)"
+                            class="guest-button"
+                            style="background:#b91c1c;margin:12px"
+                            :disabled="reservationCancelling ||
+                                       reservationLoading"
+                            @click="cancelMyReservation">
+
+                            {{reservationCancelling
+                                ? 'Se anuleaza...'
+                                : 'Anuleaza rezervarea'}}
+
+                        </button>
+
+                    </div>
+
+                </template>
+
+                <template v-else>
+
+                    <p v-if="!reservationLoading &&
+                             !reservationError &&
+                             !myReservations.length">
+                        Nu ai rezervari inregistrate.
+                    </p>
+
+                    <p>Rezervari inregistrate: {{reservationTotal}}</p>
+
+                    <div class="guest-services">
+
+                        <article class="guest-service"
+                                 v-for="r in myReservations"
+                                 :key="r.id">
+
+                            <h3>Rezervare #{{r.id}}</h3>
+
+                            <p>{{r.hotelName}}</p>
+
+                            <strong>
+                                Camera {{r.roomNumber}} - {{r.roomType}}
+                            </strong>
+
+                            <p>
+                                {{reservationDate(r.checkIn)}} -
+                                {{reservationDate(r.checkOut)}}
+                            </p>
+
+                            <p>
+                                {{r.guestCount}} persoane |
+                                {{r.nights}} nopti
+                            </p>
+
+                            <p>
+                                Stare:
+                                <strong>{{reservationStatus(r.status)}}</strong>
+                            </p>
+
+                            <h3>{{reservationMoney(r.totalAmount)}}</h3>
+
+                            <button class="guest-button"
+                                    :disabled="reservationLoading"
+                                    @click="openMyReservation(r.id)">
+                                Vezi detalii
+                            </button>
+
+                        </article>
+
+                    </div>
+
+                    <div v-if="reservationPages > 1"
+                         style="display:flex;gap:12px;align-items:center;margin-top:20px">
+
+                        <button class="guest-button"
+                                :disabled="reservationLoading || reservationPage===0"
+                                @click="loadMyReservations(reservationPage-1)">
+                            Anterior
+                        </button>
+
+                        <span>
+                            {{reservationPage+1}} / {{reservationPages}}
+                        </span>
+
+                        <button class="guest-button"
+                                :disabled="reservationLoading || reservationPage+1>=reservationPages"
+                                @click="loadMyReservations(reservationPage+1)">
+                            Urmator
+                        </button>
+
+                    </div>
+
+                </template>
+
+            </section>
+
+
+            <section v-else-if="view === 'booking'"
+                     class="guest-section">
+
+                <h2>Rezerv&#259; o camer&#259;</h2>
+
+                <p>Alege perioada si componenta oaspetilor.</p>
+
+                <fieldset :disabled="bookingLoading || bookingSubmitting"
+                          style="border:0;padding:0;margin:0">
+
+                    <div class="guest-profile">
+
+                        <label class="guest-profile-field">
+                            <span>Data sosirii</span>
+                            <input type="date"
+                                   v-model="booking.checkIn"
+                                   :min="bookingToday">
+                        </label>
+
+                        <label class="guest-profile-field">
+                            <span>Data plecarii</span>
+                            <input type="date"
+                                   v-model="booking.checkOut"
+                                   :min="booking.checkIn || bookingToday">
+                        </label>
+
+                        <label class="guest-profile-field">
+                            <span>Adulti</span>
+                            <select v-model.number="booking.adults">
+                                <option v-for="n in 10"
+                                        :key="n" :value="n">
+                                    {{n}}
+                                </option>
+                            </select>
+                        </label>
+
+                        <label class="guest-profile-field">
+                            <span>Copii</span>
+                            <select v-model.number="booking.children"
+                                    @change="syncBookingChildren">
+                                <option v-for="n in 10"
+                                        :key="n" :value="n-1">
+                                    {{n-1}}
+                                </option>
+                            </select>
+                        </label>
+
+                        <label v-for="(age,i) in booking.ages"
+                               :key="i"
+                               class="guest-profile-field">
+
+                            <span>Varsta copilului {{i+1}}</span>
+
+                            <select v-model.number="booking.ages[i]">
+                                <option value="">Alege varsta</option>
+
+                                <option v-for="n in 18"
+                                        :key="n" :value="n-1">
+                                    {{n-1}} ani
+                                </option>
+                            </select>
+
+                        </label>
+
+                    </div>
+
+                </fieldset>
+
+                <p v-if="bookingNights>0">
+                    {{bookingNights}} nopti |
+                    {{booking.adults+booking.children}} persoane
+                </p>
+
+                <p v-if="bookingValidation"
+                   style="color:#64748b">
+                    {{bookingValidation}}
+                </p>
+
+                <button class="guest-button"
+                        style="margin-top:16px"
+                        :disabled="bookingLoading || bookingSubmitting || !!bookingValidation"
+                        @click="searchBookingRooms">
+
+                    {{bookingLoading
+                        ? 'Se verifica disponibilitatea...'
+                        : 'Cauta camere disponibile'}}
+
+                </button>
+
+                <div v-if="bookingError"
+                     class="guest-message"
+                     style="margin-top:16px"
+                     role="alert">
+                    {{bookingError}}
+                </div>
+
+                <template v-if="bookingResultsCurrent">
+
+                    <h2 style="margin-top:30px">
+                        Camere disponibile
+                    </h2>
+
+                    <p v-if="!bookingRooms.length">
+                        Nu exista camere disponibile pentru
+                        perioada si numarul de oaspeti ales.
+                    </p>
+
+                    <div class="guest-services">
+
+                        <article v-for="r in bookingRooms"
+                                 :key="r.roomId"
+                                 class="guest-service"
+                                 :style="bookingSelectedId===r.roomId
+                                    ? 'border:2px solid #172c48'
+                                    : ''">
+
+                            <h3>Camera {{r.number}}</h3>
+                            <p>{{r.roomTypeName}}</p>
+
+                            <p>
+                                {{r.guestCount}} persoane |
+                                {{r.nights}} nopti
+                            </p>
+
+                            <p>
+                                Tarif standard:
+                                {{reservationMoney(r.standardRate)}}
+                            </p>
+
+                            <p>
+                                Tarif aplicat:
+                                {{reservationMoney(r.appliedRate)}}
+                            </p>
+
+                            <p>
+                                Adulti:
+                                {{reservationMoney(r.adultsAmount)}}
+                            </p>
+
+                            <p v-if="booking.children>0">
+                                Copii:
+                                {{reservationMoney(r.childrenAmount)}}
+                            </p>
+
+                            <p v-if="r.longStayDiscountApplied"
+                               style="color:#15803d">
+
+                                Reducere sejur:
+                                {{reservationMoney(r.longStayDiscountAmount)}}
+
+                            </p>
+
+                            <small>Total sejur</small>
+
+                            <h2>{{reservationMoney(r.totalAmount)}}</h2>
+
+                            <button class="guest-button"
+                                    :disabled="bookingSubmitting"
+                                    @click="selectBookingRoom(r.roomId)">
+
+                                {{bookingSelectedId===r.roomId
+                                    ? 'Camera selectata'
+                                    : 'Alege camera'}}
+
+                            </button>
+
+                        </article>
+
+                    </div>
+
+                    <div v-if="bookingSelected"
+                         class="guest-service"
+                         style="margin-top:24px">
+
+                        <h3>Rezumatul sejurului</h3>
+
+                        <p>
+                            Camera {{bookingSelected.number}} -
+                            {{bookingSelected.roomTypeName}}
+                        </p>
+
+                        <p>
+                            {{reservationDate(booking.checkIn)}} -
+                            {{reservationDate(booking.checkOut)}}
+                        </p>
+
+                        <p>
+                            {{booking.adults}} adulti |
+                            {{booking.children}} copii
+                        </p>
+
+                        <h2>
+                            Total:
+                            {{reservationMoney(bookingSelected.totalAmount)}}
+                        </h2>
+
+
+                        <hr>
+
+                        <h3>Participantii rezervarii</h3>
+
+                        <div class="guest-profile-field">
+                            <span>Titular - Adult</span>
+                            <strong>
+                                {{me.firstName}} {{me.lastName}}
+                            </strong>
+                            <p>Preluat automat din contul tau.</p>
+                        </div>
+
+                        <article
+                            v-for="(p,i) in bookingParticipants"
+                            :key="i"
+                            class="guest-service"
+                            style="margin-top:16px">
+
+                            <h3>
+                                {{p.type==='CHILD'
+                                    ? 'Copil - '+p.age+' ani'
+                                    : 'Adult suplimentar'}}
+                            </h3>
+
+                            <div class="guest-profile">
+
+                                <label class="guest-profile-field">
+                                    <span>Prenume *</span>
+
+                                    <input type="text"
+                                           maxlength="100"
+                                           :disabled="bookingSubmitting"
+                                           v-model.trim="p.firstName"
+                                           required>
+                                </label>
+
+                                <label class="guest-profile-field">
+                                    <span>Nume *</span>
+
+                                    <input type="text"
+                                           maxlength="100"
+                                           :disabled="bookingSubmitting"
+                                           v-model.trim="p.lastName"
+                                           required>
+                                </label>
+
+                            </div>
+
+                        </article>
+
+                        <p v-if="!bookingParticipantsValid"
+                           style="color:#991b1b">
+                            Completeaza datele tuturor participantilor.
+                        </p>
+
+                        <p v-else style="color:#15803d">
+                            Toti participantii sunt identificati.
+                        </p>
+
+
+                        <hr>
+
+                        <p>
+                            Telefonul titularului va fi folosit
+                            drept contact pentru participantii
+                            suplimentari.
+                        </p>
+
+                        <p>
+                            Disponibilitatea si tariful sunt
+                            reverificate la confirmare.
+                        </p>
+
+                        <button class="guest-button"
+                                style="width:100%;margin-top:16px"
+                                :disabled="bookingSubmitting ||
+                                           !bookingParticipantsValid"
+                                @click="confirmBooking">
+
+                            {{bookingSubmitting
+                                ? 'Se confirma rezervarea...'
+                                : 'Confirma rezervarea'}}
+
+                        </button>
+
+
+
+                    </div>
+
+                </template>
+
+            </section>
+
+
+            <section v-else-if="view === 'services'"
+                     class="guest-section">
+
+                <h2>Servicii hoteliere</h2>
+
+                <p>
+                    Trimite solicitari direct personalului hotelului.
+                </p>
+
+                <button class="guest-button"
+                        :disabled="serviceLoading || serviceSubmitting"
+                        @click="loadHotelRequests">
+                    Actualizeaza
+                </button>
+
+                <p v-if="serviceLoading">
+                    Se incarca serviciile...
+                </p>
+
+                <div v-if="serviceError"
+                     class="guest-message" role="alert">
+                    {{serviceError}}
+                </div>
+
+                <div v-if="serviceSuccess"
+                     role="status"
+                     style="background:#ecfdf5;color:#166534;
+                            padding:16px;border-radius:10px">
+                    {{serviceSuccess}}
+                </div>
+
+                <p v-if="serviceReady && !hotelStays.length">
+                    Serviciile la camera sunt disponibile
+                    numai dupa efectuarea check-in-ului.
+                </p>
+
+                <form v-if="serviceReady && hotelStays.length"
+                      @submit.prevent="submitHotelRequest"
+                      class="guest-service"
+                      style="margin-top:20px">
+
+                    <h3>Solicitare noua</h3>
+
+                    <fieldset
+                        :disabled="serviceLoading || serviceSubmitting"
+                        style="border:0;padding:0;margin:0">
+
+                        <div class="guest-profile">
+
+                            <label class="guest-profile-field">
+                                <span>Camera</span>
+
+                                <select
+                                    v-model.number="serviceForm.reservationId"
+                                    required>
+
+                                    <option
+                                        v-for="r in hotelStays"
+                                        :key="r.id"
+                                        :value="r.id">
+
+                                        Camera {{r.roomNumber}}
+                                        - Rezervare #{{r.id}}
+
+                                    </option>
+
+                                </select>
+
+                            </label>
+
+                            <label class="guest-profile-field">
+                                <span>Tip serviciu</span>
+
+                                <select v-model="serviceForm.kind">
+                                    <option value="CLEANING">
+                                        Curatenie
+                                    </option>
+                                    <option value="TOWELS">
+                                        Prosoape si lenjerie
+                                    </option>
+                                    <option value="MAINTENANCE">
+                                        Mentenanta
+                                    </option>
+                                    <option value="ROOM_SERVICE">
+                                        Servicii la camera
+                                    </option>
+                                    <option value="OTHER">
+                                        Alta solicitare
+                                    </option>
+                                </select>
+
+                            </label>
+
+                        </div>
+
+                        <label style="display:block;margin-top:18px">
+
+                            Descrierea solicitarii
+
+                            <textarea
+                                v-model="serviceForm.description"
+                                maxlength="1000"
+                                rows="5"
+                                required
+                                style="display:block;width:100%;margin-top:8px;
+                                       padding:12px;border:1px solid #dce2e9;
+                                       border-radius:8px;box-sizing:border-box"
+                                placeholder="Descrie serviciul de care ai nevoie...">
+                            </textarea>
+
+                        </label>
+
+                        <small>
+                            {{serviceForm.description.length}} / 1000
+                        </small>
+
+                        <p>
+                            Pentru urgente, contacteaza direct receptia.
+                        </p>
+
+                        <button class="guest-button"
+                                type="submit"
+                                :disabled="!serviceForm.description.trim() ||
+                                           serviceSubmitting">
+
+                            {{serviceSubmitting
+                                ? 'Se transmite...'
+                                : 'Trimite solicitarea'}}
+
+                        </button>
+
+                    </fieldset>
+
+                </form>
+
+                <h2 style="margin-top:30px">
+                    Solicitarile mele
+                </h2>
+
+                <p v-if="serviceReady && !hotelRequests.length">
+                    Nu ai solicitari inregistrate.
+                </p>
+
+                <div class="guest-services">
+
+                    <article v-for="r in hotelRequests"
+                             :key="r.id"
+                             class="guest-service">
+
+                        <small>Solicitare #{{r.id}}</small>
+
+                        <h3>{{r.title}}</h3>
+
+                        <p>Camera {{r.roomNumber}}</p>
+
+                        <strong
+                            :style="r.status==='DONE'
+                                ? 'color:#15803d'
+                                : 'color:#172c48'">
+
+                            {{hotelRequestStatus(r.status)}}
+
+                        </strong>
+
+                        <p>
+                            Inregistrata:
+                            {{new Date(r.createdAt).toLocaleString('ro-RO')}}
+                        </p>
+
+                    </article>
+
+                </div>
+
+            </section>
+
+
+            <section v-else-if="view === 'parking'"
+                     class="guest-section">
+
+                <h2>Parcarea hotelului</h2>
+
+                <p>Alege un loc disponibil pentru sejurul tau.</p>
+
+                <button class="guest-button"
+                        :disabled="parkingLoading || parkingSubmitting"
+                        @click="loadParking()">
+                    Actualizeaza disponibilitatea
+                </button>
+
+                <p v-if="parkingLoading">
+                    Se incarca locurile de parcare...
+                </p>
+
+                <div v-if="parkingError"
+                     class="guest-message" role="alert">
+                    {{parkingError}}
+                </div>
+
+                <p v-if="parkingSuccess"
+                   role="status" style="color:#15803d">
+                    {{parkingSuccess}}
+                </p>
+
+                <p v-if="parkingReady && !parkingStays.length">
+                    Ai nevoie de o rezervare hoteliera eligibila.
+                </p>
+
+                <template v-if="parkingReady && parkingStays.length">
+
+                    <label class="guest-profile-field"
+                           style="display:block;margin-top:20px">
+
+                        <span>Alege sejurul</span>
+
+                        <select v-model.number="parkingStayId"
+                                :disabled="parkingSubmitting"
+                                @change="loadParking(parkingStayId)">
+
+                            <option v-for="r in parkingStays"
+                                    :key="r.id" :value="r.id">
+
+                                Camera {{r.roomNumber}} -
+                                {{reservationDate(r.startDate)}} -
+                                {{reservationDate(r.endDate)}}
+
+                            </option>
+
+                        </select>
+
+                    </label>
+
+                    <p v-if="parkingHasBooking">
+                        Ai deja un loc rezervat pentru acest sejur.
+                    </p>
+
+                    <div v-else>
+
+                        <p>
+                            Verde: disponibil |
+                            Gri: ocupat |
+                            Albastru: selectat
+                        </p>
+
+                        <div style="background:#e2e8f0;
+                                    border-radius:14px;padding:20px">
+
+                            <div style="display:grid;
+                                grid-template-columns:repeat(auto-fit,minmax(85px,1fr));
+                                gap:12px">
+
+                                <button v-for="p in parkingSpaces"
+                                        :key="p.number"
+                                        :disabled="!p.available ||
+                                                   parkingSubmitting"
+                                        :aria-pressed="parkingSpace===p.number"
+                                        @click="parkingSpace=p.number"
+                                        :style="{
+                                            minHeight:'100px',
+                                            borderRadius:'8px',
+                                            border:'2px solid white',
+                                            padding:'10px',
+                                            color:'white',
+                                            background:
+                                                parkingSpace===p.number
+                                                ? '#1d4ed8'
+                                                : p.available
+                                                ? '#15803d'
+                                                : '#64748b',
+                                            cursor:p.available
+                                                ? 'pointer' : 'not-allowed'
+                                        }">
+
+                                    <strong>P{{p.number}}</strong>
+
+                                    <p>
+                                        {{p.available
+                                            ? 'Liber' : 'Ocupat'}}
+                                    </p>
+
+                                </button>
+
+                            </div>
+
+                        </div>
+
+                        <div v-if="parkingSelectedSpace"
+                             class="guest-service"
+                             style="margin-top:20px">
+
+                            <h3>Loc P{{parkingSpace}}</h3>
+
+                            <p>
+                                {{reservationMoney(parkingSelectedSpace.nightlyRate)}}
+                                / noapte
+                            </p>
+
+                            <p>{{parkingNights}} nopti</p>
+
+                            <h2>
+                                Total: {{reservationMoney(parkingTotal)}}
+                            </h2>
+
+                            <button class="guest-button"
+                                    :disabled="parkingSubmitting"
+                                    @click="parkingWrite()">
+                                {{parkingSubmitting
+                                    ? 'Se confirma...'
+                                    : 'Rezerva locul de parcare'}}
+                            </button>
+
+                        </div>
+
+                    </div>
+
+                </template>
+
+                <h2 style="margin-top:30px">
+                    Rezervarile mele de parcare
+                </h2>
+
+                <p v-if="parkingReady && !parkingBookings.length">
+                    Nu ai rezervari de parcare.
+                </p>
+
+                <div class="guest-services">
+
+                    <article v-for="b in parkingBookings"
+                             :key="b.id" class="guest-service">
+
+                        <h3>Loc P{{b.spaceNumber}}</h3>
+
+                        <p>Rezervare hoteliera #{{b.reservationId}}</p>
+
+                        <p>
+                            {{reservationDate(b.startDate)}} -
+                            {{reservationDate(b.endDate)}}
+                        </p>
+
+                        <p>{{reservationMoney(b.totalAmount)}}</p>
+
+                        <strong>
+                            {{({
+                                ACTIVE:'Rezervat',
+                                CANCELLED:'Anulat',
+                                RELEASED:'Eliberat'
+                            })[b.status] || b.status}}
+                        </strong>
+
+                        <p v-if="b.status==='ACTIVE'">
+                            <button class="guest-button"
+                                    style="background:#b91c1c"
+                                    :disabled="parkingLoading ||
+                                               parkingSubmitting ||
+                                               !parkingReady"
+                                    @click="parkingWrite(b.id)">
+                                Anuleaza
+                            </button>
+                        </p>
+
+                    </article>
+
+                </div>
+
+            </section>
+
+
+            <section v-else-if="view === 'restaurant'"
+                     class="guest-section">
+
+                <h2>Restaurantul hotelului</h2>
+
+                <p>Descopera meniul si comanda preparatele preferate.</p>
+
+                <button class="guest-button"
+                        :disabled="restaurantLoading || restaurantSubmitting"
+                        @click="loadRestaurant">
+                    Actualizeaza meniul si comenzile
+                </button>
+
+                <p v-if="restaurantLoading">
+                    Se incarca meniul...
+                </p>
+
+                <div v-if="restaurantError"
+                     class="guest-message" role="alert">
+                    {{restaurantError}}
+                </div>
+
+                <p v-if="restaurantSuccess"
+                   role="status" style="color:#15803d">
+                    {{restaurantSuccess}}
+                </p>
+
+                <p v-if="restaurantReady && !restaurantStays.length">
+                    Poti consulta meniul. Pentru a comanda,
+                    trebuie sa ai un sejur activ.
+                </p>
+
+                <template v-if="restaurantReady">
+
+                    <div v-for="category in restaurantCategories"
+                         :key="category">
+
+                        <h2 style="margin-top:30px">
+                            {{category}}
+                        </h2>
+
+                        <div class="guest-services">
+
+                            <article
+                                v-for="p in restaurantProducts.filter(
+                                    item => item.category===category)"
+                                :key="p.id" class="guest-service">
+
+                                <h3>{{p.name}}</h3>
+
+                                <h3>{{reservationMoney(p.price)}}</h3>
+
+                                <div v-if="restaurantStays.length"
+                                     style="display:flex;align-items:center;gap:12px">
+
+                                    <button class="guest-button"
+                                            :disabled="restaurantSubmitting ||
+                                                       !restaurantQty[p.id]"
+                                            @click="changeRestaurantQty(p.id,-1)">
+                                        -
+                                    </button>
+
+                                    <strong>
+                                        {{restaurantQty[p.id] || 0}}
+                                    </strong>
+
+                                    <button class="guest-button"
+                                            :disabled="restaurantSubmitting ||
+                                                       restaurantPortions>=30 ||
+                                                       (restaurantQty[p.id] || 0)>=10"
+                                            @click="changeRestaurantQty(p.id,1)">
+                                        +
+                                    </button>
+
+                                </div>
+
+                            </article>
+
+                        </div>
+
+                    </div>
+
+                    <div v-if="restaurantStays.length"
+                         class="guest-service"
+                         style="margin-top:30px">
+
+                        <h2>Cosul meu</h2>
+
+                        <p v-if="!restaurantCart.length">
+                            Cosul este gol.
+                        </p>
+
+                        <template v-else>
+
+                            <div v-for="p in restaurantCart"
+                                 :key="p.id"
+                                 style="display:flex;
+                                        justify-content:space-between;
+                                        padding:12px 0;
+                                        border-bottom:1px solid #e1e6ed">
+
+                                <span>
+                                    {{p.quantity}} x {{p.name}}
+                                </span>
+
+                                <strong>
+                                    {{reservationMoney(p.quantity*p.price)}}
+                                </strong>
+
+                            </div>
+
+                            <fieldset
+                                :disabled="restaurantSubmitting"
+                                style="border:0;padding:16px 0">
+
+                                <div class="guest-profile">
+
+                                    <label class="guest-profile-field">
+                                        <span>Sejurul meu</span>
+
+                                        <select v-model.number="restaurantStayId">
+
+                                            <option v-for="r in restaurantStays"
+                                                    :key="r.id" :value="r.id">
+
+                                                Camera {{r.roomNumber}}
+
+                                            </option>
+
+                                        </select>
+
+                                    </label>
+
+                                    <label class="guest-profile-field">
+                                        <span>Modalitate de servire</span>
+
+                                        <select v-model="restaurantMode">
+                                            <option value="ROOM">
+                                                Livrare la camera
+                                            </option>
+                                            <option value="RESTAURANT">
+                                                Servire la restaurant
+                                            </option>
+                                        </select>
+
+                                    </label>
+
+                                </div>
+
+                            </fieldset>
+
+                            <h2>
+                                Total: {{reservationMoney(restaurantTotal)}}
+                            </h2>
+
+                            <p>
+                                Comanda va fi transmisa personalului.
+                                Nu se efectueaza plati online.
+                            </p>
+
+                            <button class="guest-button"
+                                    :disabled="restaurantSubmitting"
+                                    @click="submitRestaurantOrder">
+
+                                {{restaurantSubmitting
+                                    ? 'Se transmite...'
+                                    : 'Plaseaza comanda'}}
+
+                            </button>
+
+                        </template>
+
+                    </div>
+
+                </template>
+
+                <h2 style="margin-top:30px">
+                    Comenzile mele
+                </h2>
+
+                <p v-if="restaurantReady && !restaurantOrders.length">
+                    Nu ai comenzi inregistrate.
+                </p>
+
+                <div class="guest-services">
+
+                    <article v-for="o in restaurantOrders"
+                             :key="o.id" class="guest-service">
+
+                        <h3>Comanda #{{o.id}}</h3>
+
+                        <p>
+                            {{o.deliveryMode==='ROOM'
+                                ? 'Livrare la camera'
+                                : 'Servire la restaurant'}}
+                        </p>
+
+                        <p v-for="item in o.items"
+                           :key="item.productId">
+
+                            {{item.quantity}} x {{item.name}}
+
+                        </p>
+
+                        <h3>{{reservationMoney(o.totalAmount)}}</h3>
+
+                        <strong :style="o.status==='DONE'
+                            ? 'color:#15803d' : 'color:#172c48'">
+
+                            {{({
+                                OPEN:'In asteptare',
+                                IN_PROGRESS:'In pregatire',
+                                DONE:'Finalizata',
+                                CANCELLED:'Anulata'
+                            })[o.status] || o.status}}
+
+                        </strong>
+
+                    </article>
+
+                </div>
+
+            </section>
+
+
+            <section v-else-if="view === 'reviews'"
+                     class="guest-section">
+
+                <h2>Recenziile hotelului</h2>
+
+                <div v-if="reviewSummary.totalReviews"
+                     class="guest-service"
+                     style="margin-bottom:20px">
+
+                    <h2 style="font-size:34px;color:#b8860b">
+                        {{Number(reviewSummary.averageRating).toFixed(1)}} / 5
+                    </h2>
+
+                    <p>
+                        {{reviewSummary.totalReviews}}
+                        recenzii de la clienti
+                    </p>
+
+                </div>
+
+                <button class="guest-button"
+                        :disabled="reviewLoading || reviewSubmitting"
+                        @click="loadReviews">
+                    Actualizeaza recenziile
+                </button>
+
+                <p v-if="reviewLoading">Se incarca...</p>
+
+                <p v-if="reviewError"
+                   class="guest-message" role="alert">
+                    {{reviewError}}
+                </p>
+
+                <p v-if="reviewSuccess"
+                   role="status" style="color:#15803d">
+                    {{reviewSuccess}}
+                </p>
+
+                <form v-if="reviewReady && reviewEligible.length"
+                      @submit.prevent="submitReview"
+                      class="guest-service"
+                      style="margin-top:20px">
+
+                    <h3>Adauga o recenzie</h3>
+
+                    <fieldset :disabled="reviewSubmitting"
+                              style="border:0;padding:0">
+
+                        <div class="guest-profile">
+
+                            <label class="guest-profile-field">
+                                <span>Sejur finalizat</span>
+
+                                <select v-model.number="reviewForm.reservationId">
+
+                                    <option v-for="r in reviewEligible"
+                                            :key="r.id" :value="r.id">
+
+                                        Camera {{r.roomNumber}} -
+                                        {{reservationDate(r.checkIn)}}
+
+                                    </option>
+
+                                </select>
+
+                            </label>
+
+                            <label class="guest-profile-field">
+                                <span>Evaluare</span>
+
+                                <select v-model.number="reviewForm.rating">
+                                    <option v-for="n in 5"
+                                            :key="n" :value="n">
+                                        {{n}} / 5
+                                    </option>
+                                </select>
+
+                            </label>
+
+                        </div>
+
+                        <p style="font-size:30px;color:#b8860b">
+                            {{String.fromCharCode(9733).repeat(reviewForm.rating)}}
+                        </p>
+
+                        <textarea v-model="reviewForm.body"
+                                  maxlength="1500" rows="5"
+                                  required
+                                  style="display:block;width:100%;
+                                         box-sizing:border-box;padding:12px"
+                                  placeholder="Descrie experienta ta...">
+                        </textarea>
+
+                        <p>{{reviewForm.body.length}} / 1500</p>
+
+                        <p>
+                            Recenzia va fi vizibila celorlalti clienti.
+                            Nu include date personale in text.
+                        </p>
+
+                        <button class="guest-button" type="submit"
+                                :disabled="reviewSubmitting ||
+                                           !reviewForm.body.trim()">
+
+                            {{reviewSubmitting
+                                ? 'Se publica...'
+                                : 'Publica recenzia'}}
+
+                        </button>
+
+                    </fieldset>
+
+                </form>
+
+                <p v-else-if="reviewReady">
+                    Poti publica o recenzie dupa finalizarea
+                    unui sejur pentru care nu ai mai lasat o evaluare.
+                </p>
+
+                <h2 style="margin-top:30px">
+                    Experientele clientilor
+                </h2>
+
+                <p v-if="reviewReady && !reviews.length">
+                    Hotelul nu are inca recenzii.
+                </p>
+
+                <div class="guest-services">
+
+                    <article v-for="r in reviews"
+                             :key="r.id" class="guest-service">
+
+                        <h3>Client verificat</h3>
+
+                        <strong style="color:#b8860b">
+                            {{String.fromCharCode(9733).repeat(r.rating)}}
+                            {{r.rating}} / 5
+                        </strong>
+
+                        <p style="white-space:pre-wrap;
+                                  overflow-wrap:anywhere">
+                            {{r.body}}
+                        </p>
+
+                    </article>
+
+                </div>
+
+            </section>
+
+
+            <section v-else-if="view === 'concierge'"
+                     class="guest-section">
+
+                <h2>Concierge AI</h2>
+
+                <p>
+                    Asistentul virtual al hotelului,
+                    disponibil prin Google Gemini.
+                </p>
+
+                <div style="background:#eff6ff;
+                            padding:18px;border-radius:12px;
+                            margin:18px 0">
+
+                    <strong>Bine ai venit!</strong>
+
+                    <p>
+                        Te pot ajuta cu informatii despre hotel,
+                        rezervari, servicii si recomandari turistice.
+                    </p>
+
+                    <small>
+                        Raspunsurile sunt generate de inteligenta
+                        artificiala si pot contine erori.
+                    </small>
+
+                </div>
+
+                <div style="display:flex;flex-wrap:wrap;
+                            gap:8px;margin-bottom:20px">
+
+                    <button v-for="q in conciergeExamples"
+                            :key="q"
+                            class="guest-button"
+                            :disabled="conciergeLoading"
+                            @click="conciergeQuestion=q">
+
+                        {{q}}
+
+                    </button>
+
+                </div>
+
+                <div style="background:#f8fafc;
+                            border:1px solid #e2e8f0;
+                            border-radius:14px;padding:20px">
+
+                    <div v-if="!conciergeMessages.length">
+
+                        <p>
+                            Salut! Cu ce te pot ajuta
+                            in timpul sejurului tau?
+                        </p>
+
+                    </div>
+
+                    <div v-for="(m,i) in conciergeMessages"
+                         :key="i"
+                         style="display:flex;margin-bottom:15px"
+                         :style="{
+                            justifyContent:m.role==='user'
+                                ? 'flex-end' : 'flex-start'
+                         }">
+
+                        <div style="max-width:90%;
+                                    padding:14px;border-radius:12px;
+                                    white-space:pre-wrap;
+                                    overflow-wrap:anywhere"
+                             :style="{
+                                background:m.role==='user'
+                                    ? '#172c48' : '#ffffff',
+                                color:m.role==='user'
+                                    ? '#ffffff' : '#172c48'
+                             }">
+
+                            <strong>
+                                {{m.role==='user' ? 'Tu' : 'Concierge AI'}}
+                            </strong>
+
+                            <p>{{m.text}}</p>
+
+                        </div>
+
+                    </div>
+
+                    <p v-if="conciergeLoading">
+                        Gemini pregateste raspunsul...
+                    </p>
+
+                    <p v-if="conciergeError"
+                       class="guest-message" role="alert">
+                        {{conciergeError}}
+                    </p>
+
+                    <form @submit.prevent="askConcierge">
+
+                        <textarea
+                            v-model="conciergeQuestion"
+                            rows="3"
+                            maxlength="1000"
+                            :disabled="conciergeLoading"
+                            placeholder="Cu ce te pot ajuta?"
+                            style="display:block;width:100%;
+                                   box-sizing:border-box;
+                                   border:1px solid #cbd5e1;
+                                   border-radius:10px;padding:12px">
+                        </textarea>
+
+                        <p>
+                            {{conciergeQuestion.length}} / 1000
+                        </p>
+
+                        <button class="guest-button"
+                                type="submit"
+                                :disabled="conciergeLoading ||
+                                           !conciergeQuestion.trim()">
+
+                            {{conciergeLoading
+                                ? 'Se genereaza...'
+                                : 'Trimite intrebarea'}}
+
+                        </button>
+
+                        <button class="guest-button"
+                                type="button"
+                                style="background:#64748b;margin-left:10px"
+                                :disabled="conciergeLoading"
+                                @click="conciergeMessages=[];
+                                        conciergeError='';
+                                        conciergeQuestion=''">
+
+                            Conversatie noua
+
+                        </button>
+
+                    </form>
+
+                </div>
+
+                <p style="font-size:13px;color:#64748b">
+
+                    Intrebarea este transmisa serviciului Gemini.
+                    Nu introduce parole, date bancare sau date personale.
+                    Disponibilitatea si preturile finale se verifica
+                    in modulele de rezervare.
+
+                </p>
+
+                <small v-if="conciergeModel">
+                    Model AI: {{conciergeModel}}
+                </small>
+
+            </section>
+
+            <!-- FALLBACK NAVIGARE -->
 
             <section v-else class="guest-section">
 
@@ -622,7 +2039,7 @@
                 <p>{{ currentDescription }}</p>
 
                 <p>
-                    Acest modul este în curs de implementare.
+                    Sectiunea nu este disponibila. Revino la pagina hotelului.
                 </p>
 
                 <button
@@ -678,6 +2095,102 @@
                 year: new Date().getFullYear(),
 
                 photoErrors: {},
+
+                conciergeQuestion: '',
+                conciergeMessages: [],
+                conciergeLoading: false,
+                conciergeError: '',
+                conciergeModel: '',
+
+                conciergeExamples: [
+                    'Ce servicii ofera hotelul?',
+                    'Cum pot rezerva o camera?',
+                    'Ce pot vizita in apropierea hotelului?',
+                    'Cum comand mancare la camera?'
+                ],
+
+                hotelInfo: null,
+                hotelRoomTypes: [],
+                hotelInfoError: '',
+
+                reviews: [],
+                reviewEligible: [],
+                reviewSummary: {},
+                reviewLoading: false,
+                reviewSubmitting: false,
+                reviewReady: false,
+                reviewError: '',
+                reviewSuccess: '',
+
+                reviewForm: {
+                    reservationId: null,
+                    rating: 5,
+                    body: ''
+                },
+
+                restaurantProducts: [],
+                restaurantStays: [],
+                restaurantOrders: [],
+                restaurantStayId: null,
+                restaurantMode: 'ROOM',
+                restaurantQty: {},
+                restaurantLoading: false,
+                restaurantSubmitting: false,
+                restaurantReady: false,
+                restaurantError: '',
+                restaurantSuccess: '',
+
+                parkingStays: [],
+                parkingSpaces: [],
+                parkingBookings: [],
+                parkingStayId: null,
+                parkingSpace: null,
+                parkingLoading: false,
+                parkingSubmitting: false,
+                parkingReady: false,
+                parkingError: '',
+                parkingSuccess: '',
+
+                hotelStays: [],
+                hotelRequests: [],
+                serviceLoading: false,
+                serviceSubmitting: false,
+                serviceReady: false,
+                serviceError: '',
+                serviceSuccess: '',
+
+                serviceForm: {
+                    reservationId: null,
+                    kind: 'CLEANING',
+                    description: ''
+                },
+                myReservations: [],
+                reservationPage: 0,
+                reservationPages: 0,
+                reservationTotal: 0,
+                reservationLoading: false,
+                reservationError: '',
+                reservationDetail: null,
+                reservationSeq: 0,
+                reservationCancelling: false,
+                reservationNotice: '',
+
+                booking: {
+                    checkIn: '',
+                    checkOut: '',
+                    adults: 2,
+                    children: 0,
+                    ages: []
+                },
+
+                bookingRooms: [],
+                bookingLoading: false,
+                bookingError: '',
+                bookingQuoteKey: '',
+                bookingSelectedId: null,
+                bookingParticipants: [],
+                bookingSubmitting: false,
+                bookingSuccess: '',
 
                 tabs: [
 
@@ -743,46 +2256,14 @@
                 ],
 
                 services: [
-
-                    {
-                        name: 'Cazare',
-                        description:
-                            'Camere și opțiuni pentru organizarea sejurului.'
-                    },
-
-                    {
-                        name: 'Parcare',
-                        description:
-                            'Locuri de parcare numerotate.'
-                    },
-
-                    {
-                        name: 'Restaurant',
-                        description:
-                            'Meniu, preparate și băuturi.'
-                    },
-
-                    {
-                        name: 'Room service',
-                        description:
-                            'Solicitarea serviciilor la cameră.'
-                    },
-
-                    {
-                        name: 'SPA și wellness',
-                        description:
-                            'Opțiuni de relaxare și confort.'
-                    },
-
-                    {
-                        name: 'Concierge AI',
-                        description:
-                            'Asistență virtuală bazată pe Google Gemini.'
-                    }
-
-                ],
-
-                photos: [
+    {name:'Cazare',description:'Disponibilitate si rezervari.',view:'booking'},
+    {name:'Parcare',description:'Rezerva un loc pentru sejur.',view:'parking'},
+    {name:'Restaurant',description:'Meniu si comenzi.',view:'restaurant'},
+    {name:'Servicii la camera',description:'Solicitari catre personal.',view:'services'},
+    {name:'Recenzii',description:'Experientele clientilor.',view:'reviews'},
+    {name:'Concierge AI',description:'Asistenta virtuala Gemini.',view:'concierge'}
+],
+photos: [
 
                     {
                         id: 1,
@@ -848,6 +2329,152 @@
 
         computed: {
 
+            bookingToday() {
+                return new Intl.DateTimeFormat('sv-SE', {
+                    timeZone: 'Europe/Bucharest',
+                    year: 'numeric',
+                    month: '2-digit',
+                    day: '2-digit'
+                }).format(new Date());
+            },
+
+            bookingNights() {
+                const b = this.booking;
+                if (!b.checkIn || !b.checkOut) return 0;
+
+                return Math.round(
+                    (Date.parse(b.checkOut) -
+                     Date.parse(b.checkIn)) / 86400000
+                );
+            },
+
+            bookingValidation() {
+                const b = this.booking;
+
+                if (!b.checkIn || b.checkIn < this.bookingToday)
+                    return 'Alege o data de sosire valida.';
+
+                if (!Number.isInteger(this.bookingNights) ||
+                    this.bookingNights < 1 ||
+                    this.bookingNights > 365)
+                    return 'Alege intre 1 si 365 de nopti.';
+
+                if (!Number.isInteger(b.adults) ||
+                    b.adults < 1 ||
+                    !Number.isInteger(b.children) ||
+                    b.children < 0 ||
+                    b.adults + b.children > 10)
+                    return 'Sunt permisi maximum 10 oaspeti.';
+
+                if (b.ages.length !== b.children ||
+                    b.ages.some(a =>
+                        a === '' ||
+                        a === null ||
+                        !Number.isInteger(Number(a)) ||
+                        Number(a) < 0 ||
+                        Number(a) > 17
+                    ))
+                    return 'Completeaza varsta fiecarui copil.';
+
+                return '';
+            },
+
+            bookingKey() {
+                return JSON.stringify(this.booking);
+            },
+
+            bookingResultsCurrent() {
+                return !this.bookingValidation &&
+                    this.bookingQuoteKey === this.bookingKey;
+            },
+
+            bookingParticipantsValid() {
+                return !!this.bookingSelected &&
+                    this.bookingParticipants.length ===
+                        this.booking.adults + this.booking.children - 1 &&
+                    this.bookingParticipants.every(p =>
+                        p.firstName.trim().length > 0 &&
+                        p.firstName.trim().length <= 100 &&
+                        p.lastName.trim().length > 0 &&
+                        p.lastName.trim().length <= 100
+                    );
+            },
+
+            bookingSelected() {
+                if (!this.bookingResultsCurrent) return null;
+
+                return this.bookingRooms.find(
+                    r => r.roomId === this.bookingSelectedId
+                ) || null;
+            },
+
+            parkingStay() {
+                return this.parkingStays.find(
+                    r => r.id === this.parkingStayId
+                ) || null;
+            },
+
+            parkingNights() {
+                const r = this.parkingStay;
+
+                return r ? Math.round(
+                    (Date.parse(r.endDate) -
+                     Date.parse(r.startDate)) / 86400000
+                ) : 0;
+            },
+
+            parkingHasBooking() {
+                return this.parkingBookings.some(
+                    b => b.reservationId === this.parkingStayId &&
+                         b.status === 'ACTIVE'
+                );
+            },
+
+            parkingSelectedSpace() {
+                return this.parkingSpaces.find(
+                    p => p.number === this.parkingSpace &&
+                         p.available
+                ) || null;
+            },
+
+            parkingTotal() {
+                return this.parkingSelectedSpace
+                    ? Number((
+                        Number(this.parkingSelectedSpace.nightlyRate) *
+                        this.parkingNights
+                    ).toFixed(2))
+                    : 0;
+            },
+
+            restaurantCategories() {
+                return [...new Set(
+                    this.restaurantProducts.map(p => p.category)
+                )];
+            },
+
+            restaurantCart() {
+                return this.restaurantProducts
+                    .filter(p => Number(this.restaurantQty[p.id]) > 0)
+                    .map(p => ({
+                        ...p,
+                        quantity: Number(this.restaurantQty[p.id])
+                    }));
+            },
+
+            restaurantPortions() {
+                return this.restaurantCart.reduce(
+                    (n,p) => n+p.quantity,0
+                );
+            },
+
+            restaurantTotal() {
+                return this.restaurantCart.reduce(
+                    (n,p) => n+
+                        Math.round(Number(p.price)*100)*p.quantity,
+                    0
+                ) / 100;
+            },
+
             currentTitle() {
 
                 const tab = this.tabs.find(
@@ -870,12 +2497,1076 @@
 
         methods: {
 
+            async confirmBooking() {
+
+                if (this.bookingSubmitting ||
+                    this.bookingLoading ||
+                    !this.bookingParticipantsValid) return;
+
+                const selected = this.bookingSelected;
+                const b = this.booking;
+
+                const payload = {
+                    roomId: selected.roomId,
+                    checkIn: b.checkIn,
+                    checkOut: b.checkOut,
+                    adultCount: b.adults,
+                    childAges: b.ages.map(Number),
+                    expectedTotal: selected.totalAmount,
+                    participants: this.bookingParticipants.map(p => ({
+                        firstName: p.firstName.trim(),
+                        lastName: p.lastName.trim(),
+                        type: p.type,
+                        age: p.type === 'CHILD' ? Number(p.age) : null
+                    }))
+                };
+
+                this.bookingSubmitting = true;
+                this.bookingError = '';
+                this.bookingSuccess = '';
+
+                let sent = false;
+                let rejected = false;
+                let created = null;
+
+                try {
+
+                    const csrf = await this.getCsrfToken();
+
+                    sent = true;
+
+                    const response = await fetch(
+                        '/api/v1/guest/reservations',
+                        {
+                            method: 'POST',
+                            credentials: 'same-origin',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                Accept: 'application/json',
+                                [csrf.headerName || 'X-CSRF-TOKEN']:
+                                    csrf.token
+                            },
+                            body: JSON.stringify(payload)
+                        }
+                    );
+
+                    if (response.status === 401) {
+                        window.location.replace('/login.html');
+                        return;
+                    }
+
+                    if (!response.ok) {
+
+                        rejected = response.status >= 400 &&
+                            response.status < 500 &&
+                            response.status !== 408;
+
+                        const error = await response.json()
+                            .catch(() => null);
+
+                        throw Error(
+                            error?.message ||
+                            'Rezervarea nu a putut fi confirmata. HTTP ' +
+                            response.status
+                        );
+                    }
+
+                    const result = await response.json();
+
+                    if (response.status !== 201 ||
+                        !Number.isSafeInteger(result.id) ||
+                        result.id <= 0 ||
+                        result.status !== 'CONFIRMED') {
+
+                        throw Error('Raspuns neasteptat de la server.');
+                    }
+
+                    created = result;
+
+                    this.bookingSuccess =
+                        'Rezervarea #' + result.id +
+                        ' a fost confirmata cu succes. Total: ' +
+                        this.reservationMoney(result.totalAmount);
+
+                } catch (e) {
+
+                    this.bookingError = sent && !rejected
+                        ? 'Rezultatul rezervarii este incert. Verifica Rezervarile mele inainte de o noua incercare.'
+                        : e.message;
+
+                } finally {
+
+                    if (sent) {
+                        this.bookingQuoteKey = '';
+                        this.bookingSelectedId = null;
+                        this.bookingParticipants = [];
+                        this.bookingRooms = [];
+                    }
+
+                    this.bookingSubmitting = false;
+                }
+
+                if (created) {
+                    this.navigate('reservations');
+                }
+            },
+
+            selectBookingRoom(roomId) {
+                if (this.bookingSubmitting) return;
+                if (!this.bookingResultsCurrent) return;
+
+                if (this.bookingSelectedId === roomId) return;
+
+                this.bookingSelectedId = roomId;
+                this.bookingParticipants = [];
+
+                for (let i=1; i<this.booking.adults; i++) {
+                    this.bookingParticipants.push({
+                        type: 'ADULT',
+                        firstName: '',
+                        lastName: '',
+                        age: null
+                    });
+                }
+
+                for (const age of this.booking.ages) {
+                    this.bookingParticipants.push({
+                        type: 'CHILD',
+                        firstName: '',
+                        lastName: '',
+                        age: Number(age)
+                    });
+                }
+            },
+
+            syncBookingChildren() {
+                const count = this.booking.children;
+
+                if (!Number.isInteger(count) ||
+                    count < 0 || count > 9) return;
+
+                const ages = this.booking.ages.slice(0, count);
+
+                while (ages.length < count) ages.push('');
+
+                this.booking.ages = ages;
+            },
+
+            async searchBookingRooms() {
+                if (this.bookingSubmitting) return;
+                if (this.bookingLoading ||
+                    this.bookingValidation) return;
+
+                const key = this.bookingKey;
+                const b = this.booking;
+
+                const query = new URLSearchParams({
+                    checkIn: b.checkIn,
+                    checkOut: b.checkOut,
+                    adultCount: String(b.adults)
+                });
+
+                for (const age of b.ages) {
+                    query.append('childAges', String(age));
+                }
+
+                this.bookingLoading = true;
+                this.bookingError = '';
+                this.bookingQuoteKey = '';
+                this.bookingSelectedId = null;
+                this.bookingParticipants = [];
+                this.bookingRooms = [];
+
+                try {
+                    const rooms = await this.guestGet(
+                        '/guest/reservations/availability?' + query
+                    );
+
+                    if (!Array.isArray(rooms))
+                        throw Error('Raspuns invalid de la server.');
+
+                    if (key !== this.bookingKey) return;
+
+                    this.bookingRooms = rooms;
+                    this.bookingQuoteKey = key;
+
+                } catch (e) {
+                    this.bookingError = e.message;
+                } finally {
+                    this.bookingLoading = false;
+                }
+            },
+
+            async loadHotelRequests() {
+
+                if (this.serviceLoading ||
+                    this.serviceSubmitting) return;
+
+                this.serviceLoading = true;
+                this.serviceReady = false;
+                this.serviceError = '';
+
+                try {
+
+                    const data = await this.guestGet(
+                        '/guest/services'
+                    );
+
+                    if (!Array.isArray(data.stays) ||
+                        !Array.isArray(data.requests)) {
+
+                        throw Error('Raspuns invalid de la server.');
+                    }
+
+                    this.hotelStays = data.stays;
+                    this.hotelRequests = data.requests;
+
+                    if (!this.hotelStays.some(
+                        r => r.id === this.serviceForm.reservationId
+                    )) {
+
+                        this.serviceForm.reservationId =
+                            this.hotelStays[0]?.id ?? null;
+                    }
+
+                    this.serviceReady = true;
+
+                } catch (e) {
+                    this.serviceError = e.message;
+                } finally {
+                    this.serviceLoading = false;
+                }
+            },
+
+            async submitHotelRequest() {
+
+                const f = this.serviceForm;
+
+                if (!this.serviceReady ||
+                    this.serviceLoading ||
+                    this.serviceSubmitting ||
+                    !this.hotelStays.some(
+                        r => r.id === f.reservationId
+                    ) ||
+                    !f.description.trim() ||
+                    f.description.trim().length > 1000) return;
+
+                this.serviceSubmitting = true;
+                this.serviceError = '';
+                this.serviceSuccess = '';
+
+                let sent = false;
+                let rejected = false;
+                let created = false;
+
+                try {
+
+                    const csrf = await this.getCsrfToken();
+                    sent = true;
+
+                    const response = await fetch(
+                        '/api/v1/guest/services',
+                        {
+                            method: 'POST',
+                            credentials: 'same-origin',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                Accept: 'application/json',
+                                [csrf.headerName || 'X-CSRF-TOKEN']:
+                                    csrf.token
+                            },
+                            body: JSON.stringify(f)
+                        }
+                    );
+
+                    if (response.status === 401) {
+                        window.location.replace('/login.html');
+                        return;
+                    }
+
+                    if (!response.ok) {
+
+                        rejected = response.status >= 400 &&
+                            response.status < 500 &&
+                            response.status !== 408;
+
+                        const error = await response.json()
+                            .catch(() => null);
+
+                        throw Error(
+                            error?.message ||
+                            'Solicitarea a esuat. HTTP ' +
+                            response.status
+                        );
+                    }
+
+                    const result = await response.json();
+
+                    if (response.status !== 201 ||
+                        !Number.isSafeInteger(result.id) ||
+                        result.status !== 'OPEN') {
+
+                        throw Error('Raspuns invalid de la server.');
+                    }
+
+                    this.serviceSuccess =
+                        'Solicitarea #' + result.id +
+                        ' a fost transmisa personalului.';
+
+                    this.serviceForm.description = '';
+                    created = true;
+
+                } catch (e) {
+
+                    if (sent && !rejected) {
+
+                        this.serviceReady = false;
+
+                        this.serviceError =
+                            'Rezultatul este incert. Actualizeaza istoricul inainte de a trimite din nou.';
+
+                    } else {
+                        this.serviceError = e.message;
+                    }
+
+                } finally {
+                    this.serviceSubmitting = false;
+                }
+
+                if (created) await this.loadHotelRequests();
+            },
+
+            hotelRequestStatus(status) {
+
+                return {
+                    OPEN: 'In asteptare',
+                    IN_PROGRESS: 'In curs de rezolvare',
+                    DONE: 'Finalizata',
+                    CANCELLED: 'Anulata'
+                }[status] || status;
+            },
+
+            async loadParking(id = null) {
+
+                if (this.parkingLoading ||
+                    this.parkingSubmitting) return;
+
+                this.parkingLoading = true;
+                this.parkingReady = false;
+                this.parkingError = '';
+                this.parkingSpace = null;
+
+                try {
+
+                    const data = await this.guestGet(
+                        '/guest/parking' +
+                        (id ? '?reservationId=' + id : '')
+                    );
+
+                    if (!Array.isArray(data.stays) ||
+                        !Array.isArray(data.spaces) ||
+                        !Array.isArray(data.bookings)) {
+
+                        throw Error('Raspuns invalid de la server.');
+                    }
+
+                    this.parkingStays = data.stays;
+                    this.parkingSpaces = data.spaces;
+                    this.parkingBookings = data.bookings;
+                    this.parkingStayId = data.selectedId;
+                    this.parkingReady = true;
+
+                } catch(e) {
+
+                    this.parkingError = e.message;
+
+                } finally {
+                    this.parkingLoading = false;
+                }
+            },
+
+            async parkingWrite(id = null) {
+
+                if (!this.parkingReady ||
+                    this.parkingLoading ||
+                    this.parkingSubmitting) return;
+
+                const cancel = id !== null;
+
+                if (!cancel &&
+                    (!this.parkingSelectedSpace ||
+                     this.parkingHasBooking ||
+                     this.parkingNights < 1)) return;
+
+                if (cancel && !window.confirm(
+                    'Anulezi rezervarea de parcare #' + id + '?'
+                )) return;
+
+                const payload = cancel ? {} : {
+                    reservationId: this.parkingStayId,
+                    spaceNumber: this.parkingSpace,
+                    expectedTotal: this.parkingTotal
+                };
+
+                this.parkingSubmitting = true;
+                this.parkingError = '';
+                this.parkingSuccess = '';
+
+                let sent = false;
+                let rejected = false;
+                let success = false;
+
+                try {
+
+                    const csrf = await this.getCsrfToken();
+                    sent = true;
+
+                    const response = await fetch(
+                        '/api/v1/guest/parking' +
+                        (cancel ? '/' + id + '/cancel' : ''),
+                        {
+                            method:'POST',
+                            credentials:'same-origin',
+                            headers:{
+                                'Content-Type':'application/json',
+                                Accept:'application/json',
+                                [csrf.headerName || 'X-CSRF-TOKEN']:
+                                    csrf.token
+                            },
+                            body:JSON.stringify(payload)
+                        }
+                    );
+
+                    if (response.status === 401) {
+                        window.location.replace('/login.html');
+                        return;
+                    }
+
+                    if (!response.ok) {
+
+                        rejected = response.status >= 400 &&
+                            response.status < 500 &&
+                            response.status !== 408;
+
+                        const error = await response.json()
+                            .catch(() => null);
+
+                        throw Error(error?.message ||
+                            'Operatie esuata. HTTP ' + response.status);
+                    }
+
+                    const result = await response.json();
+
+                    if (!Number.isSafeInteger(result.id) ||
+                        response.status !== (cancel ? 200 : 201) ||
+                        (cancel
+                            ? result.id !== id ||
+                              !['CANCELLED','RELEASED'].includes(result.status)
+                            : result.status !== 'ACTIVE')) {
+
+                        throw Error('Raspuns neasteptat.');
+                    }
+
+                    this.parkingSuccess = cancel
+                        ? 'Rezervarea de parcare a fost inchisa.'
+                        : 'Locul P' + result.spaceNumber +
+                          ' a fost rezervat cu succes.';
+
+                    success = true;
+
+                } catch(e) {
+
+                    this.parkingReady = false;
+
+                    this.parkingError = sent && !rejected
+                        ? 'Rezultat incert. Actualizeaza istoricul inainte de o noua incercare.'
+                        : e.message;
+
+                } finally {
+                    this.parkingSubmitting = false;
+                }
+
+                if (success) await this.loadParking();
+            },
+
+            async loadRestaurant() {
+
+                if (this.restaurantLoading ||
+                    this.restaurantSubmitting) return;
+
+                this.restaurantLoading = true;
+                this.restaurantReady = false;
+                this.restaurantError = '';
+
+                try {
+
+                    const data = await this.guestGet(
+                        '/guest/restaurant'
+                    );
+
+                    if (!Array.isArray(data.products) ||
+                        !Array.isArray(data.stays) ||
+                        !Array.isArray(data.orders)) {
+
+                        throw Error('Raspuns invalid de la server.');
+                    }
+
+                    this.restaurantProducts = data.products;
+                    this.restaurantStays = data.stays;
+                    this.restaurantOrders = data.orders;
+                    this.restaurantQty = {};
+
+                    if (!data.stays.some(
+                        r => r.id === this.restaurantStayId
+                    )) {
+
+                        this.restaurantStayId =
+                            data.stays[0]?.id ?? null;
+                    }
+
+                    this.restaurantReady = true;
+
+                } catch(e) {
+
+                    this.restaurantError = e.message;
+
+                } finally {
+                    this.restaurantLoading = false;
+                }
+            },
+
+            changeRestaurantQty(id, delta) {
+
+                if (!this.restaurantReady ||
+                    this.restaurantSubmitting) return;
+
+                const n = Number(this.restaurantQty[id] || 0);
+
+                if (delta > 0 &&
+                    this.restaurantPortions >= 30) return;
+
+                if (n === 0 && delta > 0 &&
+                    this.restaurantCart.length >= 12) return;
+
+                this.restaurantQty[id] =
+                    Math.max(0, Math.min(10,n+delta));
+            },
+
+            async submitRestaurantOrder() {
+
+                if (!this.restaurantReady ||
+                    this.restaurantLoading ||
+                    this.restaurantSubmitting ||
+                    !this.restaurantCart.length ||
+                    !this.restaurantStays.some(
+                        r => r.id === this.restaurantStayId
+                    )) return;
+
+                const payload = {
+                    reservationId: this.restaurantStayId,
+                    deliveryMode: this.restaurantMode,
+                    expectedTotal: this.restaurantTotal,
+                    items: this.restaurantCart.map(p => ({
+                        productId:p.id,
+                        quantity:p.quantity
+                    }))
+                };
+
+                this.restaurantSubmitting = true;
+                this.restaurantError = '';
+                this.restaurantSuccess = '';
+
+                let sent = false;
+                let rejected = false;
+                let success = false;
+
+                try {
+
+                    const csrf = await this.getCsrfToken();
+                    sent = true;
+
+                    const response = await fetch(
+                        '/api/v1/guest/restaurant/orders',
+                        {
+                            method:'POST',
+                            credentials:'same-origin',
+                            headers:{
+                                'Content-Type':'application/json',
+                                Accept:'application/json',
+                                [csrf.headerName || 'X-CSRF-TOKEN']:
+                                    csrf.token
+                            },
+                            body:JSON.stringify(payload)
+                        }
+                    );
+
+                    if (response.status === 401) {
+                        window.location.replace('/login.html');
+                        return;
+                    }
+
+                    if (!response.ok) {
+
+                        rejected = response.status >= 400 &&
+                            response.status < 500 &&
+                            response.status !== 408;
+
+                        const error = await response.json()
+                            .catch(() => null);
+
+                        throw Error(error?.message ||
+                            'Comanda a esuat. HTTP ' + response.status);
+                    }
+
+                    const result = await response.json();
+
+                    if (response.status !== 201 ||
+                        !Number.isSafeInteger(result.id) ||
+                        result.status !== 'OPEN') {
+
+                        throw Error('Raspuns neasteptat.');
+                    }
+
+                    this.restaurantSuccess =
+                        'Comanda #' + result.id +
+                        ' a fost transmisa restaurantului.';
+
+                    this.restaurantQty = {};
+                    success = true;
+
+                } catch(e) {
+
+                    this.restaurantReady = false;
+
+                    this.restaurantError = sent && !rejected
+                        ? 'Rezultat incert. Actualizeaza istoricul inainte de o noua comanda.'
+                        : e.message;
+
+                } finally {
+                    this.restaurantSubmitting = false;
+                }
+
+                if (success) await this.loadRestaurant();
+            },
+
+            async loadGuestInfo() {
+
+                this.hotelInfoError = '';
+
+                try {
+                    const d = await this.guestGet('/guest/hotel');
+
+                    if (!d.hotel || !Array.isArray(d.roomTypes))
+                        throw Error('Raspuns invalid.');
+
+                    this.hotelInfo = d.hotel;
+                    this.hotelRoomTypes = d.roomTypes;
+
+                } catch(e) {
+                    this.hotelInfoError = e.message;
+                }
+            },
+
+            async loadReviews() {
+
+                if (this.reviewLoading ||
+                    this.reviewSubmitting) return;
+
+                this.reviewLoading = true;
+                this.reviewReady = false;
+                this.reviewError = '';
+
+                try {
+
+                    const d = await this.guestGet('/guest/reviews');
+
+                    if (!Array.isArray(d.reviews) ||
+                        !Array.isArray(d.eligible) || !d.summary)
+                        throw Error('Raspuns invalid.');
+
+                    this.reviews = d.reviews;
+                    this.reviewEligible = d.eligible;
+                    this.reviewSummary = d.summary;
+
+                    if (!d.eligible.some(
+                        r => r.id === this.reviewForm.reservationId
+                    )) {
+
+                        this.reviewForm.reservationId =
+                            d.eligible[0]?.id ?? null;
+                    }
+
+                    this.reviewReady = true;
+
+                } catch(e) {
+                    this.reviewError = e.message;
+                } finally {
+                    this.reviewLoading = false;
+                }
+            },
+
+            async guestPost(path,payload,expectedStatus) {
+
+                const csrf = await this.getCsrfToken();
+
+                const response = await fetch('/api/v1'+path,{
+                    method:'POST',
+                    credentials:'same-origin',
+                    headers:{
+                        'Content-Type':'application/json',
+                        Accept:'application/json',
+                        [csrf.headerName || 'X-CSRF-TOKEN']:
+                            csrf.token
+                    },
+                    body:JSON.stringify(payload)
+                });
+
+                if (response.status === 401) {
+                    window.location.replace('/login.html');
+                    throw Error('Sesiunea a expirat.');
+                }
+
+                if (response.status !== expectedStatus) {
+
+                    const e = await response.json().catch(()=>null);
+
+                    throw Error(e?.message ||
+                        'Operatie esuata. HTTP '+response.status);
+                }
+
+                return response.json();
+            },
+
+            async submitReview() {
+
+                if (!this.reviewReady ||
+                    this.reviewLoading ||
+                    this.reviewSubmitting ||
+                    !this.reviewForm.body.trim() ||
+                    !this.reviewEligible.some(
+                        r => r.id === this.reviewForm.reservationId
+                    )) return;
+
+                this.reviewSubmitting = true;
+                this.reviewError = '';
+                this.reviewSuccess = '';
+
+                let success = false;
+
+                try {
+
+                    const r = await this.guestPost(
+                        '/guest/reviews',
+                        this.reviewForm,
+                        201
+                    );
+
+                    if (!Number.isSafeInteger(r.id))
+                        throw Error('Raspuns neasteptat.');
+
+                    this.reviewSuccess = 'Recenzia a fost publicata.';
+                    this.reviewForm.body = '';
+                    success = true;
+
+                } catch(e) {
+
+                    this.reviewReady = false;
+
+                    this.reviewError = e.message +
+                        ' Actualizeaza recenziile inainte de o noua incercare.';
+
+                } finally {
+                    this.reviewSubmitting = false;
+                }
+
+                if (success) await this.loadReviews();
+            },
+
+            async askConcierge() {
+
+                const question = this.conciergeQuestion.trim();
+
+                if (this.conciergeLoading ||
+                    !question || question.length > 1000) return;
+
+                this.conciergeLoading = true;
+                this.conciergeError = '';
+                this.conciergeQuestion = '';
+
+                this.conciergeMessages.push({
+                    role:'user',
+                    text:question
+                });
+
+                try {
+
+                    const result = await this.guestPost(
+                        '/guest/concierge',
+                        {question},
+                        200
+                    );
+
+                    if (typeof result.answer !== 'string' ||
+                        !result.answer.trim()) {
+
+                        throw Error('Raspuns AI invalid.');
+                    }
+
+                    this.conciergeModel = result.model || 'Gemini';
+
+                    this.conciergeMessages.push({
+                        role:'assistant',
+                        text:result.answer
+                    });
+
+                } catch(e) {
+
+                    this.conciergeError = e.message;
+                    this.conciergeQuestion = question;
+
+                } finally {
+
+                    this.conciergeMessages =
+                        this.conciergeMessages.slice(-20);
+
+                    this.conciergeLoading = false;
+                }
+            },
+
+            async guestGet(path) {
+                const response = await fetch('/api/v1' + path, {
+                    credentials: 'same-origin',
+                    cache: 'no-store',
+                    headers: {Accept: 'application/json'}
+                });
+
+                if (response.status === 401) {
+                    window.location.replace('/login.html');
+                    throw Error('Sesiunea a expirat.');
+                }
+
+                if (!response.ok)
+                    throw Error('Cerere esuata: HTTP ' + response.status);
+
+                return response.json();
+            },
+
+            async loadMyReservations(page = 0) {
+                if (this.reservationCancelling) return;
+                const seq = ++this.reservationSeq;
+
+                this.reservationLoading = true;
+                this.reservationError = '';
+                this.reservationDetail = null;
+
+                try {
+                    const d = await this.guestGet(
+                        '/guest/reservations?page=' + page + '&size=12'
+                    );
+
+                    if (seq !== this.reservationSeq) return;
+
+                    if (!Array.isArray(d.content) || !d.page)
+                        throw Error('Raspuns invalid de la server.');
+
+                    this.myReservations = d.content;
+                    this.reservationPage = d.page.number;
+                    this.reservationPages = d.page.totalPages;
+                    this.reservationTotal = d.page.totalElements;
+
+                } catch (e) {
+                    if (seq === this.reservationSeq)
+                        this.reservationError = e.message;
+                } finally {
+                    if (seq === this.reservationSeq)
+                        this.reservationLoading = false;
+                }
+            },
+
+            canCancelReservation(r) {
+                return !!r &&
+                    r.status === 'CONFIRMED' &&
+                    r.checkIn >= this.bookingToday &&
+                    Number.isSafeInteger(r.version);
+            },
+
+            async cancelMyReservation() {
+
+                const r = this.reservationDetail;
+
+                if (this.reservationCancelling ||
+                    this.reservationLoading ||
+                    !this.canCancelReservation(r)) return;
+
+                if (!window.confirm(
+                    'Sigur doresti anularea rezervarii #' + r.id + '?'
+                )) return;
+
+                this.reservationCancelling = true;
+                this.reservationError = '';
+                this.reservationNotice = '';
+
+                let sent = false;
+                let rejected = false;
+
+                try {
+
+                    const csrf = await this.getCsrfToken();
+                    sent = true;
+
+                    const response = await fetch(
+                        '/api/v1/guest/reservations/' + r.id + '/cancel',
+                        {
+                            method: 'POST',
+                            credentials: 'same-origin',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                Accept: 'application/json',
+                                [csrf.headerName || 'X-CSRF-TOKEN']:
+                                    csrf.token
+                            },
+                            body: JSON.stringify({
+                                expectedVersion: r.version
+                            })
+                        }
+                    );
+
+                    if (response.status === 401) {
+                        window.location.replace('/login.html');
+                        return;
+                    }
+
+                    if (!response.ok) {
+
+                        rejected = response.status >= 400 &&
+                            response.status < 500 &&
+                            response.status !== 408;
+
+                        const error = await response.json()
+                            .catch(() => null);
+
+                        throw Error(
+                            error?.message ||
+                            'Anularea a esuat. HTTP ' + response.status
+                        );
+                    }
+
+                    const result = await response.json();
+
+                    if (result.id !== r.id ||
+                        result.status !== 'CANCELLED') {
+
+                        throw Error('Raspuns neasteptat.');
+                    }
+
+                    this.reservationDetail = result;
+
+                    this.myReservations = this.myReservations.map(
+                        item => item.id === result.id ? result : item
+                    );
+
+                    this.reservationNotice =
+                        'Rezervarea #' + result.id +
+                        ' a fost anulata cu succes.';
+
+                } catch (e) {
+
+                    this.reservationError = sent && !rejected
+                        ? 'Rezultatul anularii este incert. Actualizeaza rezervarile.'
+                        : e.message;
+
+                    if (sent) this.reservationDetail = null;
+
+                } finally {
+                    this.reservationCancelling = false;
+                }
+            },
+
+            async openMyReservation(id) {
+                if (this.reservationLoading) return;
+
+                const seq = ++this.reservationSeq;
+                this.reservationLoading = true;
+                this.reservationError = '';
+
+                try {
+                    const detail = await this.guestGet(
+                        '/guest/reservations/' + id
+                    );
+
+                    if (seq === this.reservationSeq)
+                        this.reservationDetail = detail;
+
+                } catch (e) {
+                    if (seq === this.reservationSeq)
+                        this.reservationError = e.message;
+                } finally {
+                    if (seq === this.reservationSeq)
+                        this.reservationLoading = false;
+                }
+            },
+
+            reservationMoney(value) {
+                return new Intl.NumberFormat('ro-RO', {
+                    style: 'currency',
+                    currency: 'RON'
+                }).format(Number(value));
+            },
+
+            reservationDate(value) {
+                if (!value) return '-';
+                return String(value).slice(0, 10)
+                    .split('-').reverse().join('.');
+            },
+
+            reservationStatus(status) {
+                return {
+                    CONFIRMED: 'Confirmata',
+                    CHECKED_IN: 'Cazat',
+                    CHECKED_OUT: 'Finalizata',
+                    CANCELLED: 'Anulata'
+                }[status] || status;
+            },
+
             // Navigare intre module.
             navigate(view) {
+                if (this.reviewSubmitting) return;
+                if (this.restaurantSubmitting) return;
+                if (this.parkingSubmitting) return;
+                if (this.serviceSubmitting) return;
+                if (this.reservationCancelling) return;
+                if (this.bookingSubmitting) return;
 
                 if (this.tabs.some(tab => tab.id === view)) {
 
                     this.view = view;
+
+                    if (view === 'reviews') {
+                        this.loadReviews();
+                    }
+
+                    if (view === 'hotel') {
+                        this.loadGuestInfo();
+                    }
+
+                    if (view === 'restaurant') {
+                        this.loadRestaurant();
+                    }
+
+                    if (view === 'parking') {
+                        this.loadParking();
+                    }
+
+                    if (view === 'services') {
+                        this.loadHotelRequests();
+                    }
+                    this.reservationSeq++;
+                    this.reservationLoading = false;
+                    this.reservationDetail = null;
+
+                    if (view === 'reservations') {
+                        this.loadMyReservations(0);
+                    }
 
                     window.scrollTo({
                         top: 0,
@@ -957,6 +3648,7 @@
                     }
 
                     this.me = user;
+                    this.loadGuestInfo();
 
                 } catch (error) {
 
@@ -1005,6 +3697,12 @@
 
             // Deconectare securizata.
             async logout() {
+                if (this.reviewSubmitting) return;
+                if (this.restaurantSubmitting) return;
+                if (this.parkingSubmitting) return;
+                if (this.serviceSubmitting) return;
+                if (this.reservationCancelling) return;
+                if (this.bookingSubmitting) return;
 
                 if (this.busy) {
 
