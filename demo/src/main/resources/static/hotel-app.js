@@ -42,7 +42,7 @@ CONFIRMED:'Confirmată',CHECKED_IN:'Cazat',CHECKED_OUT:'Plecat',CANCELLED:'Anula
 LOW:'Scăzută',NORMAL:'Normală',HIGH:'Ridicată',GUEST_SERVICE:'Servicii oaspeți',HOUSEKEEPING:'Curățenie',FRONT_DESK:'Recepție',GUEST_SERVICES:'Servicii oaspeți',MANAGEMENT:'Conducere',
 ADMIN:'Administrator',RECEPTIONIST:'Recepționer',STAFF:'Personal',
 id:'Identificator',guestIds:'ID oaspeți',primaryGuestId:'ID titular',roomId:'ID cameră',assignedToId:'ID angajat responsabil',
-sourceReservationId:'ID rezervare sursă',createdById:'Creat de angajat',createdAt:'Creat la',updatedAt:'Actualizat la',dueAt:'Termen',completedAt:'Finalizat la',version:'Versiune',
+sourceReservationId:'ID rezervare sursă',createdById:'ID cont creator',createdAt:'Creat la',updatedAt:'Actualizat la',dueAt:'Termen',completedAt:'Finalizat la',version:'Versiune',
 checkIn:'Sosire',checkOut:'Plecare',nightlyRate:'Tarif/noapte',totalAmount:'Valoare totală',guestCount:'Număr oaspeți'
 };
 const f=(key,title,type='text',required=false,extra={})=>({key,title,type,required,...extra});
@@ -659,6 +659,45 @@ guestActivityMoney(n){
   formatDateTime(s){if(!s)return '—';const d=new Date(s);return Number.isNaN(d.getTime())?String(s):new Intl.DateTimeFormat('ro-RO',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Bucharest'}).format(d);},
   formatMoney(s){if(s===null||s===undefined)return '—';const n=Number(s);return Number.isFinite(n)?new Intl.NumberFormat('ro-RO',{style:'currency',currency:'RON',maximumFractionDigits:2}).format(n):s;},
   formatValue(item,key){const val=item[key];if(val===null||val===undefined)return '—';if(key==='baseRate'||key==='totalAmount'||key==='nightlyRate')return this.formatMoney(val);if(typeof val==='boolean')return val?'Da':'Nu';if(key==='dueAt'||key==='createdAt')return this.formatDateTime(val);if(key==='department'||key==='type')return this.labelValue(val);return val;},
+  taskDetailRows(){
+    const t=this.detail||{};
+    const room=(this.lookup.rooms||[]).find(
+      r=>Number(r.id)===Number(t.roomId)
+    );
+    const employee=(this.lookup.employees||[]).find(
+      e=>Number(e.id)===Number(t.assignedToId)
+    );
+
+    const date=v=>v?this.formatDateTime(v):'—';
+    const ref=v=>v==null?'—':'#'+v;
+
+    const types={
+      CLEANING:'Curățenie',
+      MAINTENANCE:'Mentenanță',
+      GUEST_SERVICE:'Servicii oaspeți'
+    };
+
+    return [
+      ['Titlu',t.title||'—'],
+      ['Descriere',t.description||'—'],
+      ['Cameră',room?room.number:ref(t.roomId)],
+      ['Tip sarcină',types[t.type]||this.labelValue(t.type)],
+      ['Departament',this.labelValue(t.department)],
+      ['Prioritate',this.labelValue(t.priority)],
+      ['Stare',this.labelValue(t.status)],
+      ['Responsabil',t.assignedToId==null?'Nerepartizată':
+        employee?employee.firstName+' '+employee.lastName:
+        'Angajat #'+t.assignedToId],
+      ['Termen limită',date(t.dueAt)],
+      ['Creat la',date(t.createdAt)],
+      ['Actualizat la',date(t.updatedAt)],
+      ['Finalizat la',date(t.completedAt)],
+      ['Rezervare sursă',ref(t.sourceReservationId)],
+      ['ID cont creator',ref(t.createdById)],
+      ['Interacțiune AI',ref(t.aiInteractionId)],
+      ['Versiune',t.version??'—']
+    ];
+  },
   reservationDetailLabel(key){
 
     const labels={
@@ -824,7 +863,12 @@ guestActivityMoney(n){
    for(const fld of fieldNames)this.form[fld.key]=fld.type==='checkbox'?true:fld.key==='hotelId'?this.hotelId:fld.key==='priority'?'NORMAL':fld.key==='dueAt'?asLocalDatetime(new Date(Date.now()+86400000).toISOString()):fld.key==='operationalStatus'?'ACTIVE':fld.key==='department'?'HOUSEKEEPING':fld.key==='type'?'CLEANING':'';
    await this.loadLookups(this.formResource==='tasks'?['rooms','employees']:this.formResource==='rooms'?['roomTypes']:[]);this.modal='form';},
   async openEdit(item){this.error='';if(this.view==='reservations')return this.openReservationEdit(item);this.editingId=item.id;this.formResource=this.view;this.form={...item};if(this.formResource==='tasks')this.form.dueAt=asLocalDatetime(item.dueAt);await this.loadLookups(this.formResource==='tasks'?['rooms']:this.formResource==='rooms'?['roomTypes']:[]);this.modal='form';},
-  async openDetails(item){const resource=this.view;const result=await this.useBusy(()=>request(PATHS[resource]+'/'+item.id));if(result){this.detail=result;this.modal='details';}},
+  async openDetails(item){const resource=this.view;const result=await this.useBusy(async()=>{
+    if(resource==='tasks'){
+      await this.loadLookups(['rooms','employees']);
+    }
+    return request(PATHS[resource]+'/'+item.id);
+  });if(result){this.detail=result;this.modal='details';}},
   closeModal(){
 
     if(this.busy){

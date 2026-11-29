@@ -55,14 +55,14 @@ public class GuestConciergeService {
         long now = System.currentTimeMillis();
 
         lastRequests.entrySet().removeIf(
-                e -> now - e.getValue() >= 30000L);
+                e -> now - e.getValue() >= 3000L);
 
         if (lastRequests.containsKey(accountId)
                 || lastRequests.size() >= 1000) {
 
             throw new ResponseStatusException(
                     HttpStatus.TOO_MANY_REQUESTS,
-                    "Asteapta 30 de secunde intre solicitari.");
+                    "Asteapta 3 secunde intre solicitari.");
         }
 
         lastRequests.put(accountId,now);

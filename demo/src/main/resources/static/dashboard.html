@@ -331,7 +331,16 @@
   <div v-if="modal==='form'" class="overlay" @click.self="closeModal"><section class="modal" role="dialog" aria-modal="true"><div class="modal-head"><h3>{{editingId?'Editează':'Adaugă'}} · {{resourceTitle(formResource)}}</h3><button class="btn light small" @click="closeModal">Închide ✕</button></div><form @submit.prevent="saveForm"><div class="modal-body"><div v-if="error" class="notice error" role="alert">{{error}}</div><div class="form-grid"><div v-for="f in currentFields" :key="f.key" class="field" :class="{wide:f.wide}"><label :for="'field-'+f.key">{{f.title}}</label><select v-if="f.type==='select'" :id="'field-'+f.key" v-model="form[f.key]" :required="f.required"><option value="" :disabled="f.required">Alege</option><option v-for="op in fieldOptions(f)" :key="op.value" :value="op.value">{{op.label}}</option></select><textarea v-else-if="f.type==='textarea'" :id="'field-'+f.key" v-model="form[f.key]"></textarea><label v-else-if="f.type==='checkbox'" class="check-row"><input :id="'field-'+f.key" type="checkbox" v-model="form[f.key]">Activ</label><input v-else :id="'field-'+f.key" v-model="form[f.key]" @input="suggestRoomFloor(f,$event.target.value)" :type="f.type||'text'" :step="f.step" :required="f.required" :min="f.min" :maxlength="f.maxlength"><p v-if="formResource==='rooms'&&f.key==='floor'" class="helper">Etaj sugerat automat pentru numere de 3–4 cifre (402 → 4, 1205 → 12). Îl poți modifica manual.</p></div></div></div><div class="modal-foot"><button type="button" class="btn light" @click="closeModal">Renunță</button><button class="btn" :disabled="busy">{{editingId?'Salvează':'Creează'}}</button></div></form></section></div>
 
   <!-- Detalii generale -->
-  <div v-if="modal==='details'" class="overlay" @click.self="closeModal"><section class="modal" role="dialog" aria-modal="true"><div class="modal-head"><h3>Detalii · #{{detail?.id}}</h3><button class="btn light small" @click="closeModal">Închide ✕</button></div><div class="modal-body"><dl class="details"><div v-for="(val,key) in detail"
+  <div v-if="modal==='details'" class="overlay" @click.self="closeModal"><section class="modal" role="dialog" aria-modal="true"><div class="modal-head"><h3>Detalii · #{{detail?.id}}</h3><button class="btn light small" @click="closeModal">Închide ✕</button></div><div class="modal-body"><dl v-if="view==='tasks'" class="details">
+  <div v-for="row in taskDetailRows()"
+       :key="row[0]"
+       :style="row[0]==='Descriere'||row[0]==='Titlu'
+         ? {'grid-column':'1 / -1'} : null">
+    <dt>{{row[0]}}</dt>
+    <dd style="white-space:pre-wrap;overflow-wrap:anywhere">{{row[1]}}</dd>
+  </div>
+</dl>
+<dl v-else class="details"><div v-for="(val,key) in detail"
      :key="key"
      :style="view==='reservations' && key==='participants'
        ? {'grid-column':'1 / -1'}

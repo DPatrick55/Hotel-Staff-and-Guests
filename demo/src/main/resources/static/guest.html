@@ -530,39 +530,30 @@
                                     Fotografie de referință
                                 </small>
 
-                                <small>
-                                    {{ photo.author }}
-                                </small>
 
-                                <small>
-
-                                    <a
-                                            :href="photo.source"
-                                            target="_blank"
-                                            rel="noopener noreferrer">
-
-                                        Wikimedia Commons
-
-                                    </a>
-
-                                    ·
-
-                                    <a
-                                            :href="photo.licenseUrl"
-                                            target="_blank"
-                                            rel="noopener noreferrer">
-
-                                        {{ photo.license }}
-
-                                    </a>
-
-                                </small>
 
                             </div>
 
                         </article>
 
                     </div>
+
+                    <details style="margin-top:12px;font-size:12px;">
+                        <summary style="cursor:pointer;">
+                            Credite fotografii
+                        </summary>
+
+                        <p v-for="photo in photos" :key="photo.id">
+                            {{ photo.name }} - {{ photo.author }}
+                            &middot;
+                            <a :href="photo.source" target="_blank"
+                               rel="noopener noreferrer">Sursa</a>
+                            &middot;
+                            <a :href="photo.licenseUrl" target="_blank"
+                               rel="noopener noreferrer">{{ photo.license }}</a>
+                        </p>
+                    </details>
+
 
                     <p>
                         Fotografiile sunt ilustrative și nu
