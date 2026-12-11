@@ -32,6 +32,7 @@ public class NotificationSseService {
     ) {
     }
 
+    //ConcurrentHashMap este o structura de date folosita pentru a permite accesul concurent din mai multe fire de execuție
     private final Map<SseEmitter, Connection> connections =
             new ConcurrentHashMap<>();
 
@@ -232,6 +233,7 @@ public class NotificationSseService {
     }
 
     // Transmitem notificarea numai dupa COMMIT.
+    //Adica nu vrem ca angajatul sa primeasca notificare cu o sarcina abia dupa ce a fost salvata cu succes
     @TransactionalEventListener(
             phase = TransactionPhase.AFTER_COMMIT
     )
@@ -273,7 +275,11 @@ public class NotificationSseService {
         });
     }
 
-    // Verificam sesiunile si trimitem heartbeat.
+    // Verificam sesiunile si trimitem heartbeat
+    //lamda_expression de forma parametrii si instructiuni
+    // Folosim o expresie Lambda pentru a parcurge
+    // toate conexiunile SSE si a transmite periodic
+    // un heartbeat sesiunilor active
     @Scheduled(fixedRate = 20_000)
     public void sendHeartbeat() {
 

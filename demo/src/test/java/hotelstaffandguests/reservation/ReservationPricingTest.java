@@ -25,6 +25,7 @@ class ReservationPricingTest {
     }
 
     // TEST 1 - Un adult, trei nopti.
+    //Testul verifică dacă un adult, pentru trei nopți, la tariful de 275 RON, are un total de 825 RON
     @Test
     void shouldCalculateOneAdult() {
 

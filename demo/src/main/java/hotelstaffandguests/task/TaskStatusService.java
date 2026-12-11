@@ -161,7 +161,7 @@ public class TaskStatusService {
             }
 
             if (newStatus == Task.Status.CANCELLED
-                    && task.getSourceReservation() == null) {
+                    && task.getSourceReservation() == null) {  //utilizatorul nu are rezervare
                 allowed = true;
             }
         }
@@ -190,11 +190,11 @@ public class TaskStatusService {
         // automate de curatenie.
         boolean automaticCleaning =
                 task.getType() == Task.TaskType.CLEANING
-                        && task.getSourceReservation() != null;
+                        && task.getSourceReservation() != null;  //task ul este generat de o rezervare dupa check out
 
         if (automaticCleaning
                 && (newStatus == Task.Status.IN_PROGRESS
-                || newStatus == Task.Status.DONE)) {
+                || newStatus == Task.Status.DONE)) { //e vorba de un test automat de curatenie SI acel task este in progres sau este gata deja
 
             Optional<Room> optionalRoom =
                     roomRepository.findByIdForUpdate(

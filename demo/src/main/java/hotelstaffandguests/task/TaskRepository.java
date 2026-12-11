@@ -24,6 +24,7 @@ public interface TaskRepository
 
     // Returneaza paginat doar sarcinile
     // atribuite unui anumit angajat.
+    //pageable transmite informatiile necesare paginarii si page returneaza rezultatele paginii
     Page<Task> findByAssignedTo_Id(
             Long employeeId,
             Pageable pageable
@@ -51,6 +52,7 @@ public interface TaskRepository
             Pageable pageable
     );
 
+    //blocari pesimiste pentru concurenta
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT t FROM Task t WHERE t.id = :id")
     Optional<Task> findByIdForUpdate(

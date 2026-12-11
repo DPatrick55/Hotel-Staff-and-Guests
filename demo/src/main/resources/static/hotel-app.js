@@ -55,6 +55,14 @@ tasks:[f('roomId','Cameră','select',true,{source:'rooms'}),f('title','Titlu','t
 };
 const PATHS={roomTypes:'/room-types',rooms:'/rooms',guests:'/guests',employees:'/employees',reservations:'/reservations',tasks:'/tasks'};
 function normalList(data){if(Array.isArray(data))return {items:data,total:data.length};return {items:Array.isArray(data?.items)?data.items:[],total:Number(data?.total||0)};}
+async function loadAllPages(path){
+ const items=[];
+ for(let page=0;;page++){
+  const result=normalList(await request(path+'?page='+page+'&size=100'));
+  items.push(...result.items);
+  if(!result.items.length||items.length>=result.total)return items;
+ }
+}
 function messageFromResponse(body,status){if(body&&typeof body==='object'){
  if(typeof body.message==='string'&&body.message.trim())return body.message;
  if(typeof body.detail==='string')return body.detail;
@@ -108,7 +116,10 @@ function createHotelApp(){return {
  data(){return {
   ready:false,me:{username:'',role:'STAFF',employeeId:null},view:'dashboard',busy:false,error:'',lastErrorStatus:0,message:'',toast:'',sse:null,sseConnected:false,sseCleanup:null,sseEpoch:0,unreadCount:0,
   items:[],total:0,page:0,pageSize:20,filterText:'',filterStatus:'',filterFrom:'',filterTo:'',filterGuestId:'',detail:null,modal:null,editingId:null,formResource:'',form:{},returnToWizard:false,
+  listLoading:false,listError:'',listRevision:0,viewRevision:0,listFilters:'',
+  filterRoomTypeId:'',filterPriority:'',
   lookup:{roomTypes:[],rooms:[],guests:[],employees:[]},
+  accountEmployeesLoaded:false,accountEmployeesError:'',
   dashboardStats:{rooms:'—',reservations:'—',tasks:'—'},
   today:todayInHotel(),reportDate:todayInHotel(),report:null,hotelId:1,hotel:null,hotelForm:{},
   onlyUnread:false,notificationPage:0,notificationTotal:0,notifications:[],
@@ -152,7 +163,7 @@ gpTab:'overview',gpHotel:null,gpTypes:[],gpCatalogBusy:false,gpCatalogErrors:[],
   columns(){return (COLUMNS[this.view]||[]).map(([key,title])=>({key,title}));},
   canCreate(){if(this.view==='reservations'||this.view==='tasks'||this.view==='guests')return this.canWrite;return this.isAdmin&&['roomTypes','rooms','employees'].includes(this.view);},
   currentFields(){const fields=[...(FORM_FIELDS[this.formResource]||[])];if(this.formResource==='employees'&& !this.editingId)fields.unshift(f('hotelId','Hotel','number',true));if(this.formResource==='guests'&&this.editingId)fields.push(f('active','Activ','checkbox'));if(this.formResource==='employees'&&this.editingId)fields.push(f('active','Activ','checkbox'));if(this.formResource==='tasks'&&this.editingId)return fields.filter(x=>x.key!=='assignedToId');return fields;},
-  eligibleAccountEmployees(){return this.accountsLoaded?this.lookup.employees.filter(e=>e.active&&!this.accounts.some(a=>Number(a.employeeId)===Number(e.id))):[];},
+  eligibleAccountEmployees(){return this.accountsLoaded&&this.accountEmployeesLoaded?this.lookup.employees.filter(e=>e.active&&!this.accounts.some(a=>Number(a.employeeId)===Number(e.id))):[];},
   activeGuests(){return this.lookup.guests.filter(g=>g.active);},
   selectedGuests(){
 
@@ -822,32 +833,167 @@ guestActivityMoney(n){
   },
   resourceTitle(v){return TITLES[v]||v;},
   hashView(){const v=decodeURIComponent(location.hash.slice(1));return this.visibleMenu.some(x=>x.id===v)?v:'dashboard';},
-  onHashChange(){const v=this.hashView();if(v!==this.view){this.view=v;this.loadView();}},
-  navigate(v){if(!this.visibleMenu.some(x=>x.id===v))return;this.view=v;location.hash=v;this.error='';this.message='';this.page=0;this.filterText='';this.filterStatus='';this.filterFrom='';this.filterTo='';this.filterGuestId='';this.loadView();},
+  onHashChange(){
+   const view=this.hashView();
+   if(view!==this.view)this.changeView(view);
+  },
+  navigate(view){
+   if(!this.visibleMenu.some(item=>item.id===view))return;
+   location.hash=view;
+   return this.changeView(view);
+  },
+  changeView(view){
+   this.viewRevision++;
+   this.listRevision++;
+   this.sseEpoch++;
+   this.view=view;
+   this.modal=null;
+   this.detail=null;
+   this.returnToWizard=false;
+   this.error='';
+   this.message='';
+   this.items=[];
+   this.total=0;
+   this.listLoading=false;
+   this.listError='';
+   this.resetFilters();
+   if(!this.busy||PATHS[view])return this.loadView();
+  },
   showToast(s){this.toast=s;setTimeout(()=>{if(this.toast===s)this.toast='';},4500);},
-  async useBusy(action,success){if(this.busy)return null;this.sseEpoch++;this.busy=true;this.error='';this.lastErrorStatus=0;try{const result=await action();if(success){this.message=success;this.showToast(success);}return result;}catch(e){this.lastErrorStatus=Number(e?.status||0);this.error=e.message||String(e);if(this.lastErrorStatus===409)this.error+=' Reîncarcă datele și încearcă din nou.';return null;}finally{this.busy=false;}},
+  async useBusy(action,success){
+   if(this.busy)return null;
+   const revision=this.viewRevision;
+   this.sseEpoch++;
+   this.busy=true;
+   this.error='';
+   this.lastErrorStatus=0;
+   try{
+    const result=await action();
+    if(revision!==this.viewRevision)return null;
+    if(success){this.message=success;this.showToast(success);}
+    return result;
+   }catch(e){
+    if(revision===this.viewRevision){
+     this.lastErrorStatus=Number(e?.status||0);
+     this.error=e.message||String(e);
+     if(this.lastErrorStatus===409)this.error+=' Reîncarcă datele și încearcă din nou.';
+    }
+    return null;
+   }finally{
+    this.busy=false;
+    if(revision!==this.viewRevision&&!PATHS[this.view])void this.loadView();
+   }
+  },
   async logout(){await this.useBusy(async()=>{await request('/auth/logout','POST');this.stopSse();window.location.replace('/login.html');});},
   async refreshUnread(){try{const d=normalList(await request('/notifications?unread=true&page=0&size=1'));this.unreadCount=d.total;}catch(e){/* nu întrerupe dashboardul pentru o eroare de notificare */}},
-  async loadDashboard(accept){if(!accept){this.sseEpoch++;accept=()=>true;}const work=[
-   this.isStaff?Promise.resolve(null):request('/rooms?page=0&size=100').catch(()=>null),
-   this.isStaff?Promise.resolve(null):request('/reservations?status=CONFIRMED&page=0&size=1').catch(()=>null),
-   request('/tasks?page=0&size=100').catch(()=>null)
-  ];const [rooms,reservations,tasks]=await Promise.all(work);if(!accept())return;
-   this.dashboardStats.rooms=rooms?normalList(rooms).items.filter(x=>x.operationalStatus==='ACTIVE').length:'—';
-   this.dashboardStats.reservations=reservations?normalList(reservations).total:'—';
-   this.dashboardStats.tasks=tasks?normalList(tasks).items.filter(x=>x.status==='OPEN').length:'—';
-   // Valorile pentru camere și sarcini sunt cele din prima pagină; nu reprezintă întotdeauna totalul global.
+  async loadDashboard(accept){
+   if(typeof accept!=='function'){
+    const epoch=++this.sseEpoch;
+    accept=()=>this.view==='dashboard'&&this.sseEpoch===epoch;
+   }
+   const [rooms,reservations,tasks]=await Promise.all([
+    this.isStaff?null:request('/rooms?operationalStatus=ACTIVE&page=0&size=1').catch(()=>null),
+    this.isStaff?null:request('/reservations?status=CONFIRMED&page=0&size=1').catch(()=>null),
+    request('/tasks?status=OPEN&page=0&size=1').catch(()=>null)
+   ]);
+   if(!accept())return;
+   this.dashboardStats.rooms=rooms?normalList(rooms).total:'-';
+   this.dashboardStats.reservations=reservations?normalList(reservations).total:'-';
+   this.dashboardStats.tasks=tasks?normalList(tasks).total:'-';
   },
   async loadView(){if(['roomTypes','rooms','guests','employees','reservations','tasks'].includes(this.view))return this.loadList();if(this.view==='notifications')return this.loadNotifications();if(this.view==='reports')return this.loadReport();if(this.view==='settings')return this.loadHotel();if(this.view==='accounts')return this.loadAccounts();if(this.view==='ai')return this.loadAiRooms();if(this.view==='guestPreview')return this.gpLoadCatalog();if(this.view==='dashboard')return this.loadDashboard();},
-  clearFilters(){this.page=0;this.filterText='';this.filterStatus='';this.filterFrom='';this.filterTo='';this.filterGuestId='';this.loadList();},
-  listQuery(){const q=new URLSearchParams({page:String(this.page),size:String(this.pageSize)});
-   if(this.view==='roomTypes'){if(this.filterText)q.set('name',this.filterText);if(this.filterStatus)q.set('capacity',this.filterStatus);}
-   if(this.view==='rooms'){if(this.filterText)q.set('number',this.filterText);if(this.filterStatus)q.set('operationalStatus',this.filterStatus);}
-   if(this.view==='guests'){if(this.filterText)q.set('lastName',this.filterText);if(this.filterStatus)q.set('active',this.filterStatus);}
-   if(this.view==='reservations'){if(this.filterText&&safeId(this.filterText))q.set('roomId',this.filterText);if(this.filterStatus)q.set('status',this.filterStatus);if(this.filterFrom)q.set('from',this.filterFrom);if(this.filterTo)q.set('to',this.filterTo);if(safeId(this.filterGuestId))q.set('guestId',String(this.filterGuestId));}
-   return '?'+q.toString();},
-  async loadList(){if(this.busy)return;this.sseEpoch++;if(this.view==='reservations'&&this.filterFrom&&this.filterTo&&this.filterFrom>=this.filterTo){this.error='Intervalul de filtrare este invalid (data până la trebuie să fie mai mare).';return;}this.busy=true;this.error='';try{const list=normalList(await request(PATHS[this.view]+this.listQuery()));this.items=list.items;this.total=list.total;}catch(e){this.error=e.message;this.items=[];this.total=0;}finally{this.busy=false;}},
-  async loadLookups(which=['roomTypes','rooms','guests','employees']){await Promise.all(which.map(async name=>{try{const list=normalList(await request(PATHS[name]+'?page=0&size=100'));this.lookup[name]=list.items;}catch(e){this.lookup[name]=[];}}));},
+  resetFilters(){
+   this.page=0;
+   this.listFilters='';
+   this.filterText='';
+   this.filterStatus='';
+   this.filterRoomTypeId='';
+   this.filterPriority='';
+   this.filterFrom='';
+   this.filterTo='';
+   this.filterGuestId='';
+  },
+  clearFilters(){
+   this.resetFilters();
+   return this.loadList();
+  },
+  applyFilters(){
+   const q=new URLSearchParams();
+   if(this.view==='roomTypes'){
+    if(this.filterText)q.set('name',this.filterText);
+    if(this.filterStatus!==''){
+     const capacity=safeId(this.filterStatus);
+     if(!capacity||capacity>2147483647){
+      this.listError='Introdu o capacitate întreagă pozitivă, de cel mult 2147483647.';
+      return;
+     }
+     q.set('capacity',String(capacity));
+    }
+   }
+   if(this.view==='rooms'){
+    if(this.filterText)q.set('number',this.filterText);
+    if(this.filterStatus)q.set('operationalStatus',this.filterStatus);
+    if(safeId(this.filterRoomTypeId))q.set('roomTypeId',String(this.filterRoomTypeId));
+   }
+   if(this.view==='guests'){
+    if(this.filterText)q.set('lastName',this.filterText);
+    if(this.filterStatus)q.set('active',this.filterStatus);
+   }
+   if(this.view==='tasks'){
+    if(this.filterStatus)q.set('status',this.filterStatus);
+    if(this.filterPriority)q.set('priority',this.filterPriority);
+   }
+   if(this.view==='reservations'){
+    if(this.filterFrom&&this.filterTo&&this.filterFrom>=this.filterTo){
+     this.listError='Data de sfârșit trebuie să fie după data de început.';
+     return;
+    }
+    if(safeId(this.filterText))q.set('roomId',String(this.filterText));
+    if(this.filterStatus)q.set('status',this.filterStatus);
+    if(this.filterFrom)q.set('from',this.filterFrom);
+    if(this.filterTo)q.set('to',this.filterTo);
+    if(safeId(this.filterGuestId))q.set('guestId',String(this.filterGuestId));
+   }
+   this.page=0;
+   this.listFilters=q.toString();
+   return this.loadList();
+  },
+  listQuery(){
+   const q=new URLSearchParams(this.listFilters);
+   q.set('page',String(this.page));
+   q.set('size',String(this.pageSize));
+   return '?'+q.toString();
+  },
+  async loadList(){
+   const path=PATHS[this.view];
+   if(!path)return;
+   const revision=++this.listRevision;
+   this.sseEpoch++;
+   this.items=[];
+   this.total=0;
+   this.listError='';
+   this.listLoading=true;
+   try{
+    const result=normalList(await request(path+this.listQuery()));
+    if(revision!==this.listRevision)return;
+    const lastPage=Math.max(0,Math.ceil(result.total/this.pageSize)-1);
+    if(this.page>lastPage){
+     this.page=lastPage;
+     return this.loadList();
+    }
+    this.items=result.items;
+    this.total=result.total;
+   }catch(e){
+    if(revision===this.listRevision)this.listError=e.message;
+   }finally{
+    if(revision===this.listRevision)this.listLoading=false;
+   }
+  },
+  async loadLookups(which){
+   const revision=this.viewRevision;
+   const results=await Promise.all(which.map(async name=>[name,await loadAllPages(PATHS[name])]));
+   if(revision===this.viewRevision)Object.assign(this.lookup,Object.fromEntries(results));
+  },
   fieldOptions(field){if(ENUMS[field.source])return ENUMS[field.source].map(value=>({value,label:this.labelValue(value)}));const list=this.lookup[field.source]||[];return list.map(item=>({value:item.id,label:field.source==='roomTypes'?item.name+' · '+item.capacity+' pers.':field.source==='rooms'?'Camera '+item.number:field.source==='employees'?item.firstName+' '+item.lastName+' · '+item.department:item.firstName+' '+item.lastName}));},
   suggestRoomFloor(field,value){
    if(this.formResource!=='rooms'||field.key!=='number')return;
@@ -859,16 +1005,45 @@ guestActivityMoney(n){
   canDeleteItem(item){if(this.view==='tasks')return this.canWrite&&item.status==='OPEN'&&item.assignedToId==null&&item.sourceReservationId==null&&item.aiInteractionId==null;if(this.view==='reservations')return false;return this.isAdmin||this.view==='guests'&&this.canWrite;},
   canAssign(item){return this.canWrite&&item.status==='OPEN';},
   canStatus(item){return ['OPEN','IN_PROGRESS'].includes(item.status)&& (this.canWrite||Number(item.assignedToId)===Number(this.me.employeeId));},
-  async openCreate(){this.error='';this.editingId=null;this.formResource=this.view;this.form={};const fieldNames=this.currentFields;
-   for(const fld of fieldNames)this.form[fld.key]=fld.type==='checkbox'?true:fld.key==='hotelId'?this.hotelId:fld.key==='priority'?'NORMAL':fld.key==='dueAt'?asLocalDatetime(new Date(Date.now()+86400000).toISOString()):fld.key==='operationalStatus'?'ACTIVE':fld.key==='department'?'HOUSEKEEPING':fld.key==='type'?'CLEANING':'';
-   await this.loadLookups(this.formResource==='tasks'?['rooms','employees']:this.formResource==='rooms'?['roomTypes']:[]);this.modal='form';},
-  async openEdit(item){this.error='';if(this.view==='reservations')return this.openReservationEdit(item);this.editingId=item.id;this.formResource=this.view;this.form={...item};if(this.formResource==='tasks')this.form.dueAt=asLocalDatetime(item.dueAt);await this.loadLookups(this.formResource==='tasks'?['rooms']:this.formResource==='rooms'?['roomTypes']:[]);this.modal='form';},
-  async openDetails(item){const resource=this.view;const result=await this.useBusy(async()=>{
-    if(resource==='tasks'){
-      await this.loadLookups(['rooms','employees']);
+  async openCreate(){
+   const resource=this.view;
+   const sources=resource==='tasks'?['rooms','employees']:resource==='rooms'?['roomTypes']:[];
+   if(!await this.useBusy(async()=>{await this.loadLookups(sources);return true;}))return;
+   this.editingId=null;
+   this.formResource=resource;
+   this.form={};
+   for(const field of this.currentFields){
+    this.form[field.key]=field.type==='checkbox'?true:
+     field.key==='hotelId'?this.hotelId:
+     field.key==='priority'?'NORMAL':
+     field.key==='dueAt'?asLocalDatetime(new Date(Date.now()+86400000).toISOString()):
+     field.key==='operationalStatus'?'ACTIVE':
+     field.key==='department'?'HOUSEKEEPING':
+     field.key==='type'?'CLEANING':'';
+   }
+   this.modal='form';
+  },
+  async openEdit(item){
+   const resource=this.view;
+   if(resource==='reservations')return this.openReservationEdit(item);
+   const sources=resource==='tasks'?['rooms']:resource==='rooms'?['roomTypes']:[];
+   if(!await this.useBusy(async()=>{await this.loadLookups(sources);return true;}))return;
+   this.editingId=item.id;
+   this.formResource=resource;
+   this.form={...item};
+   if(resource==='tasks')this.form.dueAt=asLocalDatetime(item.dueAt);
+   this.modal='form';
+  },
+  async openDetails(item){
+   const resource=this.view;
+   const result=await this.useBusy(async()=>{
+    if(resource==='tasks'&&this.canWrite){
+     await this.loadLookups(['rooms','employees']).catch(()=>{});
     }
     return request(PATHS[resource]+'/'+item.id);
-  });if(result){this.detail=result;this.modal='details';}},
+   });
+   if(result){this.detail=result;this.modal='details';}
+  },
   closeModal(){
 
     if(this.busy){
@@ -936,11 +1111,25 @@ guestActivityMoney(n){
 }
    else await this.loadList();
   },
-  async removeItem(item){if(!window.confirm('Confirmi ștergerea înregistrării #'+item.id+'? Operația poate fi blocată de relațiile existente.'))return;
-   const result=await this.useBusy(()=>request(PATHS[this.view]+'/'+item.id,'DELETE'),'Înregistrarea a fost ștearsă.');
-   if(result===null&&!this.error){await this.loadList();}else if(!this.error){await this.loadList();}
+  async removeItem(item){
+   const path=PATHS[this.view]+'/'+item.id;
+   if(!window.confirm('Confirmi ștergerea înregistrării #'+item.id+'?'))return;
+   const deleted=await this.useBusy(async()=>{
+    await request(path,'DELETE');
+    return true;
+   },'Înregistrarea a fost ștearsă.');
+   if(deleted)await this.loadList();
   },
-  async openAssign(item){this.error='';await this.loadLookups(['employees','rooms']);const d=await this.useBusy(()=>request('/tasks/'+item.id));if(!d)return;this.detail=d;this.actionValue='';this.modal='assign';},
+  async openAssign(item){
+   const detail=await this.useBusy(async()=>{
+    await this.loadLookups(['employees','rooms']);
+    return request('/tasks/'+item.id);
+   });
+   if(!detail)return;
+   this.detail=detail;
+   this.actionValue='';
+   this.modal='assign';
+  },
   async openStatus(item){this.error='';const d=await this.useBusy(()=>request('/tasks/'+item.id));if(!d)return;this.detail=d;this.actionValue=this.statusOptions[0]||'';this.modal='status';},
   async submitTaskAction(){if(!this.detail||!this.actionValue)return;
    const assign=this.modal==='assign';const data=assign?{employeeId:safeId(this.actionValue),expectedVersion:this.detail.version}:{status:this.actionValue,expectedVersion:this.detail.version};
@@ -1009,16 +1198,22 @@ guestActivityMoney(n){
 
   resetWizard(){this.reservationEditId=null;this.reservationVersion=null;this.reservationOriginal=null;this.wizard={step:1,checkIn:this.today,checkOut:'',guestCount:1,adultCount:1,childCount:0,childAges:[],available:[],roomId:'',guestIds:[],adultGuestIds:[],childGuestIds:[],newChildIndex:null,primaryGuestId:''};},
   openWizard(){this.error='';this.resetWizard();this.modal='wizard';},
-  async openReservationEdit(item){this.error='';const full=await this.useBusy(()=>request('/reservations/'+item.id));if(!full)return;
+  async openReservationEdit(item){
+   const result=await this.useBusy(async()=>{
+    const full=await request('/reservations/'+item.id);
+    const room=await request('/rooms/'+full.roomId).catch(()=>null);
+    return {full,room};
+   });
+   if(!result)return;
+   const {full,room}=result;
    this.resetWizard();this.reservationEditId=full.id;this.reservationVersion=full.version;
    this.reservationOriginal={
       roomId:full.roomId,
       nightlyRate:full.nightlyRate,
       pricingPolicy:full.pricingPolicy,
       baseRateSnapshot:full.baseRateSnapshot,
-      number:null
+      number:room?.number??null
     };
-   try{const room=await request('/rooms/'+full.roomId);this.reservationOriginal.number=room?.number??null;}catch{/* Afisam ID-ul daca detaliile camerei nu sunt disponibile. */}
    this.wizard={
       step:1,
       checkIn:full.checkIn,
@@ -1275,7 +1470,18 @@ guestActivityMoney(n){
   },
   notificationInfo(n){if(!n.payloadJson)return '';try{const p=JSON.parse(n.payloadJson);return Object.entries(p).slice(0,3).map(([k,v])=>k+': '+v).join(' · ');}catch{return String(n.payloadJson).slice(0,130);}},
   async markRead(n){await this.useBusy(()=>request('/notifications/'+n.id+'/read','PATCH'),'Notificare marcată ca citită.');if(!this.error){await this.loadNotifications();}},
-  async openNotificationResource(n){const targets={TASK:'tasks',RESERVATION:'reservations',ROOM:'rooms'};const target=targets[n.entityType];if(!target||!safeId(n.entityId)||!this.visibleMenu.some(x=>x.id===target))return;this.error='';this.modal=null;this.view=target;this.page=0;location.hash=target;await this.loadView();const d=await this.useBusy(()=>request(PATHS[target]+'/'+n.entityId));if(d){this.detail=d;this.modal='details';}},
+  async openNotificationResource(notification){
+   const targets={TASK:'tasks',RESERVATION:'reservations',ROOM:'rooms'};
+   const target=targets[notification.entityType];
+   const id=safeId(notification.entityId);
+   if(!target||!id||!this.visibleMenu.some(item=>item.id===target))return;
+   const loading=this.navigate(target);
+   const revision=this.viewRevision;
+   await loading;
+   if(revision!==this.viewRevision)return;
+   const detail=await this.useBusy(()=>request(PATHS[target]+'/'+id));
+   if(detail){this.detail=detail;this.modal='details';}
+  },
 
   stopSse(){
     if(this.sseCleanup)this.sseCleanup();
@@ -1319,7 +1525,7 @@ guestActivityMoney(n){
       if(!active()||!this.sseConnected||running)return;
 
       // Nu intervenim in timpul editarii sau salvarii.
-      if(this.busy||(this.modal&&this.modal!=='details')){
+      if(this.busy||this.listLoading||(this.modal&&this.modal!=='details')){
         schedule(750);
         return;
       }
@@ -1354,7 +1560,7 @@ guestActivityMoney(n){
 
       const valid=()=>active()&&
         this.sseConnected&&
-        !this.busy&&
+        !this.busy&&!this.listLoading&&
         this.sseEpoch===epoch&&
         this.view===view&&
         this.modal===modal&&
@@ -1387,6 +1593,7 @@ guestActivityMoney(n){
           }
 
           this.items=d.items;
+          this.listError='';
           this.total=d.total;
 
         }else if(view==='notifications'){
@@ -1515,7 +1722,7 @@ guestActivityMoney(n){
   async loadAiRooms(){
    if(!this.canWrite||this.aiLoadingRooms||this.aiBusy)return;
    this.aiLoadingRooms=true;this.aiRoomsLoaded=false;this.aiError='';
-   try{const rooms=[];let page=0;while(true){const d=normalList(await request('/rooms?page='+page+'&size=100'));rooms.push(...d.items);if(!d.items.length||rooms.length>=d.total)break;page++;}
+   try{const rooms=await loadAllPages('/rooms');
     this.aiRooms=rooms.filter(r=>r.operationalStatus!=='RETIRED');this.aiRoomsLoaded=true;
     if(!this.aiResult&&!this.aiRooms.some(r=>Number(r.id)===Number(this.aiForm.roomId)))this.aiForm.roomId='';
    }catch(e){this.aiRooms=[];this.aiError=e.message;}finally{this.aiLoadingRooms=false;}
@@ -1550,12 +1757,32 @@ guestActivityMoney(n){
   async loadHotel(){await this.useBusy(async()=>{let data;try{data=await request('/hotels/'+this.hotelId);}catch(e){if(e.status!==404)throw e;const all=await request('/hotels');data=all[0];}if(!data)throw Error('Nu a fost găsit hotelul.');this.hotel=data;this.hotelId=data.id;this.hotelForm={name:data.name,address:data.address,phone:data.phone,timezone:data.timezone||'Europe/Bucharest'};});},
   async saveHotel(){if(!this.isAdmin)return;const d=await this.useBusy(()=>request('/hotels/'+this.hotelId,'PUT',{...this.hotelForm}),'Datele hotelului au fost salvate.');if(d)this.hotel=d;},
   selectAccount(account){this.accountUpdate=account?{id:account.id,role:account.role,active:account.active}:{id:'',role:'STAFF',active:true};},
-  async loadAccounts(){if(!this.isAdmin)return;this.accountsLoaded=false;this.accounts=[];
-   const previousId=this.accountUpdate.id;const d=await this.useBusy(async()=>{const accounts=await request('/accounts');if(!Array.isArray(accounts))throw Error('Format neașteptat pentru lista conturilor.');return accounts;});
-   if(d===null)return;this.accounts=d;this.accountsLoaded=true;this.selectAccount(d.find(a=>Number(a.id)===Number(previousId)));
-   await this.loadLookups(['employees']);if(!this.eligibleAccountEmployees.some(e=>Number(e.id)===Number(this.accountCreate.employeeId)))this.accountCreate.employeeId='';
+  async loadAccounts(){
+   if(!this.isAdmin||this.busy)return;
+   const revision=this.viewRevision;
+   const previousId=this.accountUpdate.id;
+   this.accountsLoaded=false;
+   this.accounts=[];
+   this.accountEmployeesLoaded=false;
+   this.accountEmployeesError='';
+   await this.useBusy(async()=>{
+    const accounts=await request('/accounts');
+    if(!Array.isArray(accounts))throw Error('Format neașteptat pentru lista conturilor.');
+    if(revision!==this.viewRevision)return;
+    this.accounts=accounts;
+    this.accountsLoaded=true;
+    this.selectAccount(accounts.find(account=>Number(account.id)===Number(previousId)));
+    try{
+     await this.loadLookups(['employees']);
+     if(revision!==this.viewRevision)return;
+     this.accountEmployeesLoaded=true;
+     if(!this.eligibleAccountEmployees.some(employee=>Number(employee.id)===Number(this.accountCreate.employeeId)))this.accountCreate.employeeId='';
+    }catch(e){
+     if(revision===this.viewRevision)this.accountEmployeesError='Lista angajaților nu a putut fi încărcată. '+e.message;
+    }
+   });
   },
-  async saveAccountCreate(){if(!this.isAdmin||!this.accountsLoaded)return;const p={employeeId:safeId(this.accountCreate.employeeId),username:this.accountCreate.username.trim(),password:this.accountCreate.password,role:this.accountCreate.role};
+  async saveAccountCreate(){if(!this.isAdmin||!this.accountsLoaded||!this.accountEmployeesLoaded)return;const p={employeeId:safeId(this.accountCreate.employeeId),username:this.accountCreate.username.trim(),password:this.accountCreate.password,role:this.accountCreate.role};
    if(!this.eligibleAccountEmployees.some(e=>Number(e.id)===p.employeeId)){this.error='Alege un angajat activ fără cont.';return;}
    const d=await this.useBusy(()=>request('/accounts','POST',p),'Contul a fost creat.');if(d){this.accountCreate={employeeId:'',username:'',password:'',role:'STAFF'};await this.loadAccounts();}
   },

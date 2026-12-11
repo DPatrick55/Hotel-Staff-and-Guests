@@ -94,6 +94,7 @@ export default function TasksScreen({
     const [success, setSuccess] = useState('');
 
     const [detailId, setDetailId] = useState(initialDetailId);
+    const [cancelConfirmation, setCancelConfirmation] = useState(null);
     const [detail, setDetail] = useState(null);
     const [detailLoading, setDetailLoading] = useState(
         initialDetailId !== null
@@ -418,11 +419,19 @@ export default function TasksScreen({
             : 'Nespecificat';
     }
 
+    function canCancelTask(item) {
+        return user?.role === 'STAFF' &&
+            item.assignedToId === user.employeeId &&
+            item.status === 'OPEN' &&
+            item.sourceReservationId == null;
+    }
+
     async function updateTaskStatus(item, newStatus) {
-        if (taskActionsDisabled) {
+        if (taskActionsDisabled || (newStatus === 'CANCELLED' && !canCancelTask(item))) {
             return;
         }
 
+        setCancelConfirmation(null);
         setUpdating(true);
         setActionError('');
         setSuccess('');
@@ -710,6 +719,46 @@ export default function TasksScreen({
                             </Text>
                         </TouchableOpacity>
                     )}
+
+                {canCancelTask(item) && (
+                    cancelConfirmation?.id === item.id &&
+                    cancelConfirmation?.version === item.version ? (
+                        <View>
+                            <Text style={styles.actionConfirmation}>
+                                Confirmi anularea sarcinii #{item.id}?
+                            </Text>
+                            <TouchableOpacity
+                                style={[
+                                    styles.actionButton,
+                                    styles.cancelButton,
+                                    taskActionsDisabled && styles.disabled,
+                                ]}
+                                disabled={taskActionsDisabled}
+                                onPress={() => updateTaskStatus(item, 'CANCELLED')}
+                            >
+                                <Text style={styles.actionButtonText}>Confirmă anularea</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                style={styles.actionButton}
+                                onPress={() => setCancelConfirmation(null)}
+                            >
+                                <Text style={styles.actionButtonText}>Păstrează sarcina</Text>
+                            </TouchableOpacity>
+                        </View>
+                    ) : (
+                        <TouchableOpacity
+                            style={[
+                                styles.actionButton,
+                                styles.cancelButton,
+                                taskActionsDisabled && styles.disabled,
+                            ]}
+                            disabled={taskActionsDisabled}
+                            onPress={() => setCancelConfirmation({ id: item.id, version: item.version })}
+                        >
+                            <Text style={styles.actionButtonText}>Anulează sarcina</Text>
+                        </TouchableOpacity>
+                    )
+                )}
 
                 {user?.role === 'STAFF' &&
                     item.status === 'IN_PROGRESS' && (
@@ -1131,6 +1180,15 @@ const styles = StyleSheet.create({
         borderRadius: 10,
         alignItems: 'center',
         marginTop: 14,
+    },
+
+    actionConfirmation: {
+        color: '#e2e8f0',
+        marginTop: 14,
+    },
+
+    cancelButton: {
+        backgroundColor: '#b91c1c',
     },
 
     completeButton: {
